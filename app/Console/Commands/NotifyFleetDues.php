@@ -19,7 +19,9 @@ class NotifyFleetDues extends Command
         $today = Carbon::today('Africa/Harare');
         $dueThrough = $today->copy()->addDays(20);
         $notificationDate = $today->toDateString();
-        $admins = User::permission('receive fleet due notifications')->get();
+        $admins = User::role(['admin', 'superAdmin'])
+            ->permission('receive fleet due notifications')
+            ->get();
         $fleets = Fleet::query()
             ->with('Instructor.user')
             ->where(function ($query) use ($dueThrough) {

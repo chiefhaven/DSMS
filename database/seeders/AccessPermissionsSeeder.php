@@ -102,6 +102,7 @@ class AccessPermissionsSeeder extends Seeder
         'create fleet' => ['superAdmin', 'admin'],
         'edit fleet' => ['superAdmin', 'admin'],
         'delete fleet' => ['superAdmin', 'admin'],
+        'receive fleet due notifications' => ['superAdmin', 'admin'],
         'view vehicle locations' => ['superAdmin', 'admin'],
         'record vehicle locations' => ['superAdmin', 'instructor'],
         'view expense types' => ['superAdmin', 'admin', 'financeAdmin'],

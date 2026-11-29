@@ -72,6 +72,7 @@ class FleetDueNotificationsTest extends TestCase
 
         $this->createPermissionTables();
         (require database_path('migrations/2026_11_26_000100_create_fleet_due_notification_logs_and_permission.php'))->up();
+        (require database_path('migrations/2026_11_29_000100_grant_fleet_due_notification_permission_to_admins.php'))->up();
         Notification::fake();
     }
 
@@ -89,8 +90,15 @@ class FleetDueNotificationsTest extends TestCase
         ]);
         $instructor = $this->createUser('Assigned instructor', 'instructor@example.test', $instructorId);
         $permittedAdmin = $this->createUser('Permitted admin', 'admin@example.test');
+        $permittedSuperAdmin = $this->createUser('Permitted super admin', 'super-admin@example.test');
         $unpermittedAdmin = $this->createUser('Other admin', 'other@example.test');
-        $permittedAdmin->givePermissionTo(Permission::findByName('receive fleet due notifications', 'web'));
+        $nonAdminWithPermission = $this->createUser('Instructor with direct permission', 'instructor-with-permission@example.test');
+        $permittedAdmin->assignRole(Role::findByName('admin', 'web'));
+        $permittedSuperAdmin->assignRole(Role::findByName('superAdmin', 'web'));
+        $nonAdminWithPermission->assignRole(Role::findOrCreate('instructor', 'web'));
+        $nonAdminWithPermission->givePermissionTo(Permission::findByName('receive fleet due notifications', 'web'));
+        $this->assertTrue(Role::findByName('admin', 'web')->hasPermissionTo('receive fleet due notifications'));
+        $this->assertTrue(Role::findByName('superAdmin', 'web')->hasPermissionTo('receive fleet due notifications'));
         $role = Role::create(['name' => 'manual-assignment-only', 'guard_name' => 'web']);
         $this->assertFalse($role->hasPermissionTo('receive fleet due notifications'));
 
@@ -111,7 +119,9 @@ class FleetDueNotificationsTest extends TestCase
 
         Notification::assertSentToTimes($instructor, FleetDueNotification::class, 6);
         Notification::assertSentToTimes($permittedAdmin, FleetDueNotification::class, 6);
+        Notification::assertSentToTimes($permittedSuperAdmin, FleetDueNotification::class, 6);
         Notification::assertNotSentTo($unpermittedAdmin, FleetDueNotification::class);
+        Notification::assertNotSentTo($nonAdminWithPermission, FleetDueNotification::class);
         Notification::assertSentTo($instructor, FleetDueNotification::class, function ($notification, $channels) use ($instructor) {
             $data = $notification->toDatabase($instructor);
 
@@ -122,19 +132,33 @@ class FleetDueNotificationsTest extends TestCase
         Notification::assertSentTo($instructor, FleetDueNotification::class, function ($notification, $channels) {
             return $channels === ['mail'];
         });
-        $this->assertSame(6, DB::table('fleet_due_notification_logs')->count());
-        $this->assertSame(6, DB::table('fleet_due_notification_logs')->where('fleet_id', $fleet->id)->count());
+        $this->assertSame(9, DB::table('fleet_due_notification_logs')->count());
+        $this->assertSame(9, DB::table('fleet_due_notification_logs')->where('fleet_id', $fleet->id)->count());
 
         $this->artisan('fleet:notify-dues')->assertExitCode(0);
         Notification::assertSentToTimes($instructor, FleetDueNotification::class, 6);
         Notification::assertSentToTimes($permittedAdmin, FleetDueNotification::class, 6);
-        $this->assertSame(6, DB::table('fleet_due_notification_logs')->count());
+        Notification::assertSentToTimes($permittedSuperAdmin, FleetDueNotification::class, 6);
+        $this->assertSame(9, DB::table('fleet_due_notification_logs')->count());
 
         $this->travelTo(Carbon::parse('2026-11-27 07:00:00', 'Africa/Harare'));
         $this->artisan('fleet:notify-dues')->assertExitCode(0);
         Notification::assertSentToTimes($instructor, FleetDueNotification::class, 12);
         Notification::assertSentToTimes($permittedAdmin, FleetDueNotification::class, 12);
-        $this->assertSame(12, DB::table('fleet_due_notification_logs')->count());
+        Notification::assertSentToTimes($permittedSuperAdmin, FleetDueNotification::class, 12);
+        $this->assertSame(18, DB::table('fleet_due_notification_logs')->count());
+    }
+
+    public function test_access_permission_seeder_grants_due_notifications_to_admin_roles(): void
+    {
+        $permission = \Spatie\Permission\Models\Permission::findByName('receive fleet due notifications', 'web');
+        Role::findByName('admin', 'web')->revokePermissionTo($permission);
+        Role::findByName('superAdmin', 'web')->revokePermissionTo($permission);
+
+        $this->seed(\Database\Seeders\AccessPermissionsSeeder::class);
+
+        $this->assertTrue(Role::findByName('admin', 'web')->hasPermissionTo($permission));
+        $this->assertTrue(Role::findByName('superAdmin', 'web')->hasPermissionTo($permission));
     }
 
     public function test_email_failure_is_logged_without_undoing_the_in_app_notification(): void

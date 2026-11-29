@@ -6,7 +6,7 @@
 <body>
 
     @include('pdf_templates.partials.header')
-    @include('pdf_templates.partials.qrcode')
+    @include('pdf_templates.partials.qrcode', ['qrStudent' => $student])
     @include('pdf_templates.partials.watermark')
     @include('pdf_templates.partials.stamp')
     @include('pdf_templates.partials.seal')

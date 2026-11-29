@@ -285,3 +285,20 @@ Bulk model-based engine capacities carry an `engine_capacity_reference` source
 for provenance. They
 are not confirmed specifications of the actual vehicle. Editing engine capacity,
 make, or model clears an outdated reference; saving unchanged values retains it.
+
+## Payroll draft automation
+
+The `hrm:generate-payroll-drafts` command runs on the 28th of each month at
+07:00 Africa/Harare. It creates pending draft records for active instructors
+and administrators with a configured basic salary, using their salary grade
+when no individual salary is set. Instructor attendance bonuses and configured
+PAYE/pension calculations are applied; allowances and other deductions default
+to zero. Staff without a salary are skipped with a warning, and employees who
+already have a payroll record for that month are not duplicated. Drafts still
+require manual review and approval; this task never finalizes or pays payroll.
+
+Laravel's scheduler must be invoked every minute for scheduled tasks to run.
+On Windows, configure Task Scheduler to run PHP CLI with `artisan schedule:run`
+every minute and set the working directory to the application root. To generate
+or catch up a month's drafts manually, run
+`php artisan hrm:generate-payroll-drafts --month=YYYY-MM`.

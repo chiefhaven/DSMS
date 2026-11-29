@@ -25,6 +25,10 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->description('Notify instructors and permitted administrators about fleet dues');
 
+        $schedule->command('hrm:generate-payroll-drafts')->monthlyOn(28, '07:00')->timezone('Africa/Harare')
+            ->withoutOverlapping()
+            ->description('Generate pending payroll drafts for active staff');
+
         $schedule->command('hrm:payroll-status')->monthlyOn(25, '07:30')->timezone('Africa/Harare')
             ->description('Report payroll status for the current month ahead of month-end processing');
 

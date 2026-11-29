@@ -564,10 +564,10 @@
                         </div>
                     </div>
                 </div>
-            </div>
         @include('students.partials.invoicesPayments')
         @include('students.partials.studentExpensesList')
-            @include('students.partials.studentAccount')
+        @include('students.partials.studentAccount')
+        </div>
     </div>
     </div>
     </div>

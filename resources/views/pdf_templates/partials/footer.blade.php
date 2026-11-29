@@ -11,8 +11,11 @@
     Yours Faithfully<br>
     <img src="{{ public_path("media/signatures/{$setting->authorization_signature}") }}" alt="" style="width: auto; height: 20px;"><br>
     <b>Chimwemwe Mboma</b><br>Director<br>Cell: +265 999 532 688/884 511 827<br>Email: chimwemwemboma@darondrivingschool.com</p>
-    <div class="" style="position:absolute; bottom:15%; right:0%; height: 150px; width:200px;;">
-        <img src="data:image/png;base64, {!! $qrCode !!} ">
+    <div style="position: absolute; bottom: 15%; right: 0; width: 200px; text-align: center;">
+        <img src="data:image/png;base64, {!! $qrCode !!} " style="display: block; width: 120px; height: 120px; margin: 0 auto;">
+        @isset($student->student_number)
+            @include('pdf_templates.partials.student_number', ['studentNumber' => $student->student_number])
+        @endisset
     </div>
     @include('pdf_templates.partials.id')
 </div>

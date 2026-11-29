@@ -3,14 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Administrator;
-use App\Models\Attendance;
 use App\Models\Instructor;
 use App\Models\Payroll;
 use App\Models\PayrollGroup;
 use App\Models\Setting;
 use App\Models\User;
-use App\Notifications\PayrollPendingReview;
 use App\Notifications\PayslipIssued;
+use App\Services\PayrollCalculationService;
+use App\Services\PayrollReviewNotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,8 +25,17 @@ use PDF;
 
 class PayrollController extends Controller
 {
-    public function __construct()
+    private PayrollCalculationService $payrollCalculations;
+
+    private PayrollReviewNotificationService $reviewNotifications;
+
+    public function __construct(
+        PayrollCalculationService $payrollCalculations,
+        PayrollReviewNotificationService $reviewNotifications
+    )
     {
+        $this->payrollCalculations = $payrollCalculations;
+        $this->reviewNotifications = $reviewNotifications;
         $this->middleware('auth');
         $this->middleware('permission:view payroll')->only(['fetch', 'employees', 'bonusPreview', 'bonusPreviews', 'groups', 'showGroup']);
         $this->middleware('permission:view payroll|view salary grades')->only('index');
@@ -64,25 +73,7 @@ class PayrollController extends Controller
 
     private function notifyPayrollReviewers(PayrollGroup $group): void
     {
-        try {
-            $group->loadCount('payrolls');
-            $reviewers = User::query()
-                ->where(function ($query) {
-                    $query->permission(['process payroll', 'review payroll'])
-                        ->orWhereHas('roles', fn ($roles) => $roles->whereIn('name', ['superAdmin', 'Super-Admin', 'admin']));
-                })
-                ->get()
-                ->unique('id');
-
-            foreach ($reviewers as $reviewer) {
-                $reviewer->notify(new PayrollPendingReview($group));
-            }
-        } catch (\Throwable $exception) {
-            Log::warning('Payroll review notification failed.', [
-                'payroll_group_id' => $group->id,
-                'error' => $exception->getMessage(),
-            ]);
-        }
+        $this->reviewNotifications->notify($group);
     }
 
     private function payrollPayerUsers()
@@ -1324,86 +1315,24 @@ class PayrollController extends Controller
         return [$pdf, $fileName, $monthLabel];
     }
 
-    private function grossSalary(array $row, float $bonus, bool $isInstructor = false): float
-    {
-        $basicSalary = (float) ($row['basic_salary'] ?? 0);
-        $gross = $isInstructor
-            ? max($basicSalary, $bonus)
-            : $basicSalary + $bonus;
-
-        return $gross + (float) ($row['allowances'] ?? 0);
-    }
-
-    private function payeAmount(float $taxableAmount, bool $payeApplicable, ?array $payeConfig = null): float
-    {
-        $payeConfig ??= $this->payeConfig();
-
-        if (!$payeApplicable || !($payeConfig['enabled'] ?? true) || $taxableAmount <= 0) {
-            return 0.0;
-        }
-
-        $bands = $payeConfig['bands'] ?? [];
-        if (is_array($bands) && $bands !== []) {
-            $remaining = $taxableAmount;
-            $previousLimit = 0.0;
-            $tax = 0.0;
-            foreach ($bands as $band) {
-                $limit = $band['up_to'] ?? null;
-                $rate = (float) ($band['rate'] ?? 0);
-                if ($limit === null) {
-                    $tax += max($remaining, 0) * $rate;
-                    $remaining = 0;
-                    break;
-                }
-                $bandAmount = max(min($taxableAmount, (float) $limit) - $previousLimit, 0);
-                $tax += $bandAmount * $rate;
-                $previousLimit = (float) $limit;
-                $remaining = $taxableAmount - $previousLimit;
-                if ($remaining <= 0) {
-                    break;
-                }
-            }
-            return round(max($tax, 0), 2);
-        }
-
-        $rate = (float) ($payeConfig['rate'] ?? 0);
-
-        return round(max($taxableAmount * $rate, 0), 2);
-    }
-
-    private function pensionAmounts(float $basicSalary, bool $pensionApplicable, ?array $pensionConfig = null): array
-    {
-        $pensionConfig ??= $this->pensionConfig();
-        $basic = max($basicSalary, 0);
-
-        if (!$pensionApplicable || !($pensionConfig['enabled'] ?? true) || $basic <= 0) {
-            return ['employee' => 0.0, 'employer' => 0.0];
-        }
-
-        $employeeRate = (float) ($pensionConfig['employee_rate'] ?? 0);
-        $employerRate = (float) ($pensionConfig['employer_rate'] ?? 0);
-
-        return [
-            'employee' => round(max($basic * $employeeRate, 0), 2),
-            'employer' => round(max($basic * $employerRate, 0), 2),
-        ];
-    }
-
-    private function payrollAmounts(array $row, float $bonus, bool $isInstructor = false, bool $payeApplicable = false, ?array $payeConfig = null, bool $pensionApplicable = false, ?array $pensionConfig = null): array
-    {
-        $gross = $this->grossSalary($row, $bonus, $isInstructor);
-        $paye = $this->payeAmount($gross, $payeApplicable, $payeConfig);
-        $pension = $this->pensionAmounts((float) ($row['basic_salary'] ?? 0), $pensionApplicable, $pensionConfig);
-        $deductions = (float) ($row['deductions'] ?? 0);
-        $netPay = round($gross - $deductions - $paye - $pension['employee'], 2);
-
-        return [
-            'gross' => round($gross, 2),
-            'paye' => $paye,
-            'employee_pension' => $pension['employee'],
-            'employer_pension' => $pension['employer'],
-            'net_pay' => $netPay,
-        ];
+    private function payrollAmounts(
+        array $row,
+        float $bonus,
+        bool $isInstructor = false,
+        bool $payeApplicable = false,
+        ?array $payeConfig = null,
+        bool $pensionApplicable = false,
+        ?array $pensionConfig = null
+    ): array {
+        return $this->payrollCalculations->payrollAmounts(
+            $row,
+            $bonus,
+            $isInstructor,
+            $payeApplicable,
+            $payeConfig,
+            $pensionApplicable,
+            $pensionConfig
+        );
     }
 
     private function instructorBonus(Instructor $instructor, string $month): array
@@ -1420,7 +1349,7 @@ class PayrollController extends Controller
 
     private function bonusRate(): float
     {
-        return (float) (Setting::query()->value('bonus') ?? 0);
+        return $this->payrollCalculations->bonusRate();
     }
 
     /**
@@ -1428,15 +1357,6 @@ class PayrollController extends Controller
      */
     private function instructorAttendanceCounts(string $month, ?array $instructorIds = null): array
     {
-        $start = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
-        $end = $start->copy()->endOfMonth();
-
-        return Attendance::whereNotNull('instructor_id')
-            ->when($instructorIds !== null, fn ($query) => $query->whereIn('instructor_id', $instructorIds))
-            ->whereBetween('created_at', [$start, $end])
-            ->groupBy('instructor_id')
-            ->selectRaw('instructor_id, COUNT(*) as aggregate')
-            ->pluck('aggregate', 'instructor_id')
-            ->all();
+        return $this->payrollCalculations->instructorAttendanceCounts($month, $instructorIds);
     }
 }

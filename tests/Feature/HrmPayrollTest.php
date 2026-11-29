@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
@@ -76,6 +77,8 @@ class HrmPayrollTest extends TestCase
 
         (require base_path('database/migrations/2026_11_15_000600_create_payrolls_table.php'))->up();
         (require base_path('database/migrations/2026_11_16_000100_create_payroll_groups_table.php'))->up();
+        (require base_path('database/migrations/2026_11_22_191100_add_paye_to_payrolls_table.php'))->up();
+        (require base_path('database/migrations/2026_11_22_211600_add_pension_to_payrolls_table.php'))->up();
         (require base_path('database/migrations/2026_11_15_000500_create_designations_table.php'))->up();
         (require base_path('database/migrations/2026_11_16_000300_add_basic_salary_to_designations.php'))->up();
         $legacyDesignationId = (string) Str::uuid();
@@ -100,6 +103,10 @@ class HrmPayrollTest extends TestCase
         (require base_path('database/migrations/2026_11_22_120000_add_salary_grades_to_staff_and_remove_designation_salary.php'))->up();
         (require base_path('database/migrations/2026_11_15_000650_create_hr_departments_table.php'))->up();
         (require base_path('database/migrations/2026_11_22_130000_add_hr_department_id_to_designations.php'))->up();
+        (require base_path('database/migrations/2026_11_22_191000_add_paye_to_staff_tables.php'))->up();
+        (require base_path('database/migrations/2026_11_22_211500_add_pension_applicable_to_staff_tables.php'))->up();
+        (require base_path('database/migrations/2026_11_22_205657_add_paye_settings_to_settings_table.php'))->up();
+        (require base_path('database/migrations/2026_11_22_210500_add_pension_settings_to_settings_table.php'))->up();
         (require base_path('vendor/spatie/laravel-permission/database/migrations/create_permission_tables.php.stub'))->up();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         Permission::create(['name' => 'view payroll', 'guard_name' => 'web']);
@@ -120,6 +127,7 @@ class HrmPayrollTest extends TestCase
         $this->viewer->givePermissionTo('view payroll');
 
         DB::table('settings')->insert(['id' => 1, 'bonus' => 50]);
+        Notification::fake();
     }
 
     private function makeUser(string $name, string $email): User
@@ -199,6 +207,54 @@ class HrmPayrollTest extends TestCase
             'bonus' => 0,
             'net_pay' => 800,
         ]);
+    }
+
+    public function test_automatic_payroll_command_creates_pending_drafts_once_and_skips_staff_without_salary(): void
+    {
+        $grade = SalaryGrade::create([
+            'code' => 'AUTO',
+            'name' => 'Automatic payroll grade',
+            'basic_salary' => 1500,
+        ]);
+        DB::table('instructors')->where('id', self::INSTRUCTOR_ID)->update(['salary_grade_id' => $grade->id]);
+        DB::table('administrators')->where('id', self::ADMINISTRATOR_ID)->update(['salary_grade_id' => $grade->id]);
+        DB::table('instructors')->insert([
+            'id' => (string) Str::uuid(),
+            'fname' => 'No Salary',
+            'sname' => 'Instructor',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->addAttendance('2026-11-03 09:00:00');
+        $this->addAttendance('2026-11-10 09:00:00');
+
+        $this->artisan('hrm:generate-payroll-drafts', ['--month' => '2026-11'])
+            ->expectsOutput('Skipped active staff without a configured basic salary: No Salary Instructor')
+            ->expectsOutput('Generated pending payroll group Automated Payroll November 2026 with 2 employee records.')
+            ->assertExitCode(0);
+
+        $this->assertDatabaseCount('payroll_groups', 1);
+        $group = \App\Models\PayrollGroup::firstOrFail();
+        $this->assertDatabaseCount('payrolls', 2);
+        $this->assertDatabaseHas('payrolls', [
+            'instructor_id' => self::INSTRUCTOR_ID,
+            'payroll_group_id' => $group->id,
+            'payment_month' => '2026-11',
+            'basic_salary' => 1500,
+            'bonus_attendances' => 2,
+            'bonus' => 100,
+            'allowances' => 0,
+            'deductions' => 0,
+            'status' => 'Pending',
+            'payment_date' => null,
+        ]);
+
+        $this->artisan('hrm:generate-payroll-drafts', ['--month' => '2026-11'])
+            ->expectsOutput('No new payroll records to generate for 2026-11.')
+            ->assertExitCode(0);
+        $this->assertDatabaseCount('payroll_groups', 1);
+        $this->assertDatabaseCount('payrolls', 2);
     }
 
     public function test_instructor_bonus_above_basic_salary_sets_gross_salary(): void
