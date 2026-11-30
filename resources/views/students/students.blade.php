@@ -515,7 +515,7 @@
     <script>
         const students = createApp({
             setup() {
-                const status = ref('active');
+                const status = ref(@json(request()->query('status') === 'unenrolled' ? 'unenrolled' : 'active'));
                 const showStatusChangeModal = ref(false);
                 const studentId = ref(null);
                 const studentName = ref('');

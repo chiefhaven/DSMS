@@ -1,8 +1,16 @@
 <div class="dropdown d-inline-block notification-dropdown">
     @php
         $user = Auth::user();
-        $notifications = $user?->notifications->take(10) ?? collect();
-        $unreadNotificationsCount = $user?->unreadNotifications?->count() ?? 0;
+        $notifications = $user
+            ? ($user->relationLoaded('notifications')
+                ? $user->getRelation('notifications')->sortByDesc('created_at')->take(10)
+                : $user->notifications()->latest()->take(10)->get())
+            : collect();
+        $unreadNotificationsCount = $user
+            ? ($user->relationLoaded('unreadNotifications')
+                ? $user->getRelation('unreadNotifications')->count()
+                : $user->unreadNotifications()->count())
+            : 0;
     @endphp
 
     <!-- Notification Bell Button -->

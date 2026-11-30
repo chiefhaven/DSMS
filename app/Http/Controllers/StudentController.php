@@ -82,6 +82,44 @@ class StudentController extends Controller
         return Student::readableBy(Auth::user());
     }
 
+    private function ensureStudentEnrolled(Student $student): void
+    {
+        abort_unless(
+            $student->invoice?->status === 'approved' && $student->course_id !== null,
+            422,
+            'Student must be enrolled before assignments can be made.'
+        );
+    }
+
+    private function courseEnrollmentDisplayLabel(Student $student): string
+    {
+        if ($student->enrollment_status_label === 'Course enrolled' && $student->course) {
+            return $student->course->name;
+        }
+
+        return $student->enrollment_status_label;
+    }
+
+    private function invoiceReviewAction(Student $student): string
+    {
+        $invoice = $student->invoice;
+        if (!$invoice) {
+            return '';
+        }
+
+        if ($invoice->status === 'pending_review' && auth()->user()->can('review invoices')) {
+            return '<a class="btn btn-sm btn-outline-primary rounded-pill px-3 text-nowrap" href="'
+                . route('invoices.show', $invoice->getKey()) . '">Review</a>';
+        }
+
+        if ($invoice->status === 'reviewed' && auth()->user()->can('approve invoices')) {
+            return '<a class="btn btn-sm btn-outline-success rounded-pill px-3 text-nowrap" href="'
+                . route('invoices.show', $invoice->getKey()) . '">Approve</a>';
+        }
+
+        return '';
+    }
+
     private function studentLevelCount(Builder $students, string $level): int
     {
         $levelId = TrainingLevel::where('name', $level)->firstOrFail()->id;
@@ -100,6 +138,9 @@ class StudentController extends Controller
         $status = $request->status;
 
         $students = $this->readableStudents()->with(['user', 'course', 'fleet', 'invoice', 'classroom', 'trainingLevel'])
+            ->when($status === 'unenrolled', function ($query) {
+                $query->whereNull('course_id');
+            })
             ->when($status === 'active', function ($query) {
                 $query->where(function ($q) {
                     $q->whereNotNull('fleet_id')
@@ -148,7 +189,7 @@ class StudentController extends Controller
                 return '<span class="text-uppercase">' . e($student->fname) . ' ' . e($middle) . '<b>' . e($student->sname) . '</b></span>';
             })
             ->addColumn('course_enrolled', function ($student) {
-                return $student->course->name ?? 'Not enrolled yet';
+                return $this->courseEnrollmentDisplayLabel($student);
             })
             ->addColumn('fees', function ($student) {
                 return 'K' . number_format($student->invoice->invoice_total ?? 0);
@@ -219,10 +260,18 @@ class StudentController extends Controller
                 $view = '<a class="dropdown-item" href="' . route('students.show', $student->id) . '">
                             <i class="fa fa-user me-2"></i> View
                         </a>';
+                $invoiceAction = $this->invoiceReviewAction($student);
 
                 $edit = '';
                 $delete = '';
+                $enroll = '';
                 $paymentReminder = '';
+
+                if (auth()->user()->can('Enroll students') && $student->course_id === null && !$student->invoice) {
+                    $enroll = '<a class="dropdown-item" href="' . url('/addinvoice', $student->id) . '">
+                                <i class="fa fa-plus-circle me-2"></i> Enroll
+                            </a>';
+                }
 
                 $changeStatus = auth()->user()->can('change student status') ? "<button
                                     class='dropdown-item change-status-btn'
@@ -274,10 +323,13 @@ class StudentController extends Controller
                 }
 
                 return '
-                    <div class="dropdown d-inline-block">
+                    <div class="d-inline-flex align-items-center gap-2">
+                        ' . $invoiceAction . '
+                        <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" data-bs-toggle="dropdown"><i class="fa fa-angle-down me-1" aria-hidden="true"></i> Actions</button>
                         <div class="dropdown-menu dropdown-menu-end">
-                            ' . $view . $edit . $delete . $paymentReminder . $changeStatus . $editTrn . '
+                            ' . $view . $enroll . $edit . $delete . $paymentReminder . $changeStatus . $editTrn . '
+                        </div>
                         </div>
                     </div>
                 ';
@@ -337,7 +389,7 @@ class StudentController extends Controller
                 return '<span class="text-uppercase">' . e($student->fname) . ' ' . e($middle) . '<b>' . e($student->sname) . '</b></span>';
             })
             ->addColumn('course_enrolled', function ($student) {
-                return $student->course->name ?? 'Not enrolled yet';
+                return $this->courseEnrollmentDisplayLabel($student);
             })
             ->addColumn('fees', function ($student) {
                 return 'K' . number_format($student->invoice->invoice_total ?? 0);
@@ -405,6 +457,7 @@ class StudentController extends Controller
                 $view = '<a class="dropdown-item" href="' . route('students.show', $student->id) . '">
                             <i class="fa fa-user"></i> View
                         </a>';
+                $invoiceAction = $this->invoiceReviewAction($student);
 
                 $edit = '';
                 $delete = '';
@@ -446,10 +499,13 @@ class StudentController extends Controller
                 }
 
                 return '
-                    <div class="dropdown d-inline-block">
+                    <div class="d-inline-flex align-items-center gap-2">
+                        ' . $invoiceAction . '
+                        <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" data-bs-toggle="dropdown"><i class="fa fa-angle-down me-1" aria-hidden="true"></i> Actions</button>
                         <div class="dropdown-menu dropdown-menu-end">
                             ' . $view . $edit . $delete . $paymentReminder . $changeStatus . '
+                        </div>
                         </div>
                     </div>
                 ';
@@ -603,8 +659,9 @@ class StudentController extends Controller
     public function show($id)
     {
         $student = $this->readableStudents()->with('User', 'Course', 'Enrollment', 'Invoice', 'Classroom')->findOrFail($id);
-        if (Auth::user()->can('view fee payments')) {
-            $student->load(['payment' => fn ($query) => $query->readableBy(Auth::user())]);
+        $payableBalance = $student->invoice ? $student->invoice->payableBalance() : 0;
+        if (Auth::user()->canAny(['view fee payments', 'review fee payments', 'approve fee payments'])) {
+            $student->load(['payment' => fn ($query) => $query->readableBy(Auth::user())->with(['invoice', 'paymentMethod'])]);
         }
 
         $courseId = optional($student->course)->id;
@@ -629,6 +686,7 @@ class StudentController extends Controller
             'student',
             'attendancePercent',
             'courseDuration',
+            'payableBalance',
             'attendanceTheoryCount',
             'attendancePracticalCount'
         ));
@@ -1450,11 +1508,11 @@ class StudentController extends Controller
         return view('students.students', compact('activeStudents', 'fleet', 'finishedStudents', 'theoryCount', 'practicalCount'));
     }
 
-    public function assignCar(Request $request, student $student)
+    public function assignCar(Request $request)
     {
+        $student = Student::with(['invoice', 'course', 'user'])->findOrFail($request['student']);
+        $this->ensureStudentEnrolled($student);
         $fleet = Fleet::with('instructor')->where('car_registration_number', $request['fleet'])->firstOrFail();
-
-        $student = Student::find($request['student']);
 
         // Check if the student and fleet belong to the same licence class
         if (!$student->course || $student->course->licence_class_id !== $fleet->licence_class_id) {
@@ -1492,9 +1550,10 @@ class StudentController extends Controller
 
     }
 
-    public function unAssignCar(Request $request, student $student)
+    public function unAssignCar(Request $request)
     {
-        $student = Student::with('fleet')->find($request['student']);
+        $student = Student::with(['fleet', 'invoice', 'user'])->findOrFail($request['student']);
+        $this->ensureStudentEnrolled($student);
         $fleet = $student->fleet;
         $student->fleet_id = null;
         $student->save();
@@ -1523,9 +1582,10 @@ class StudentController extends Controller
             'student.exists'     => 'The selected student does not exist.',
         ]);
 
-        try {
-            $student = Student::with('user')->findOrFail($request->student);
+        $student = Student::with(['user', 'invoice'])->findOrFail($request->student);
+        $this->ensureStudentEnrolled($student);
 
+        try {
             $student->classroom_id     = $request->classroom;
             $student->fleet_id         = null;
             $student->trainingLevel_id = havenUtils::trainingLevelID('theory');

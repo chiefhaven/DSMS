@@ -138,6 +138,80 @@
 @endphp
 <!-- Hero -->
 <div class=""  id="student">
+    @can('record fee payments')
+        @if (isset($student->invoice))
+            <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content border-0 shadow-lg">
+                        <div class="block-header modal-header bg-gradient-info p-4">
+                            <h5 id="paymentModalLabel" class="modal-title text-white fs-5 fw-bold">
+                                <i class="fas fa-credit-card me-2"></i>Add Payment
+                            </h5>
+                        </div>
+                        <div class="modal-body p-4">
+                            <form @submit.prevent="submitPaymentForm" enctype="multipart/form-data">
+                                @csrf
+                                <div id="formErrors" class="alert alert-danger d-none">
+                                    <ul class="mb-0" id="errorList"></ul>
+                                </div>
+                                <input type="hidden" name="invoice_id" :value="paymentForm.invoice_id">
+
+                                <p class="text-danger small mb-3">
+                                    Payable balance: <strong>K{{ number_format((float) $payableBalance, 2) }}</strong>
+                                </p>
+
+                                <div class="mb-4">
+                                    <label for="date_created" class="form-label text-muted">Payment Date</label>
+                                    <input type="date" class="form-control border-2 rounded-3 py-3"
+                                        id="date_created" name="date_created" v-model="paymentForm.date" required>
+                                </div>
+
+                                <div class="row g-3 mb-4">
+                                    <div class="col-md-6">
+                                        <label for="paid_amount" class="form-label text-muted">Amount (MMK)</label>
+                                        <input type="number" class="form-control border-2 rounded-3 py-3"
+                                            id="paid_amount" name="paid_amount" v-model="paymentForm.paid_amount"
+                                            min="1" max="{{ number_format((float) $payableBalance, 2, '.', '') }}" step="0.01" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="payment_method" class="form-label text-muted">Payment Method</label>
+                                        <select class="form-select border-2 rounded-3 py-3"
+                                            id="payment_method" name="payment_method"
+                                            v-model="paymentForm.payment_method" required>
+                                            <option disabled value="">-- Select Method --</option>
+                                            <option v-for="paymentMethod in paymentMethods"
+                                                :key="paymentMethod.id" :value="paymentMethod.id">
+                                                @{{ paymentMethod.name }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="row g-3 mb-4" v-if="paymentForm.payment_method != cashPaymentId">
+                                    <div class="col-md-12">
+                                        <label for="transaction_number" class="form-label text-muted">Transaction/Reference no.</label>
+                                        <input type="text" class="form-control border-2 rounded-3"
+                                            id="transaction_number" name="transaction_number"
+                                            v-model="paymentForm.transaction_number" required>
+                                    </div>
+                                    <div class="mb-4">
+                                        <label for="payment_proof" class="form-label text-muted">Payment Proof</label>
+                                        <input type="file" class="form-control border-2 rounded-3"
+                                            id="payment_proof" name="payment_proof"
+                                            @change="handleFileUpload" accept="image/*,.pdf,.doc,.docx" required>
+                                        <div class="form-text">Accepted: JPG, PNG, PDF, DOC (Max 5MB)</div>
+                                    </div>
+                                </div>
+
+                                <x-form-actions modal />
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
+    @endcan
+
     <div class="bg-body-light">
         <div class="content content-full">
             <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
@@ -168,7 +242,7 @@
                                 </button>
                                 @endcan
                             @else
-                                @can('create invoices')
+                                @can('Enroll students')
                                     <a class="dropdown-item nav-main-link" href="{{ url('/addinvoice', $student->id) }}">
                                         <i class="nav-main-link-icon fas fa-plus-circle"></i>Enroll
                                     </a>
@@ -204,14 +278,14 @@
                 Overview
             </button>
             </li>
-            @can('view invoices')
+            @canany(['view invoices', 'review invoices', 'approve invoices'])
                 <li class="nav-item">
                 <button class="nav-link" id="invoices-tab" data-bs-toggle="tab" data-bs-target="#invoices" role="tab" aria-controls="invoices" aria-selected="false">
                     Invoices
                 </button>
                 </li>
-            @endcan
-            @can('view fee payments')
+            @endcanany
+            @canany(['view fee payments', 'review fee payments', 'approve fee payments'])
                 <li class="nav-item">
                     <button class="nav-link" id="payments-tab" data-bs-toggle="tab" data-bs-target="#payments" role="tab" aria-controls="payments" aria-selected="false">
                         Payments
@@ -290,7 +364,7 @@
                                 <div class="mt-auto">
                                     <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">Vehicle</h5>
 
-                                    @if(isset($student->invoice))
+                                    @if($student->invoice?->status === 'approved' && $student->course_id !== null)
                                         @if(isset($student->fleet->car_brand_model))
                                             <div class="alert alert-warning py-2">
                                                 <div class="row align-items-center">
@@ -343,7 +417,7 @@
                                         @endif
                                     @else
                                         <div class="text-muted fst-italic small">
-                                            Enroll to assign a vehicle.
+                                            -
                                         </div>
                                     @endif
                                 </div>
@@ -359,14 +433,23 @@
                                 <div class="table-responsive">
                                     <table class="table table-borderless">
                                         <tbody>
-                                            @can('record fee payments')
+                                            @canany(['record fee payments', 'review invoices', 'approve invoices'])
                                             <tr>
                                                 <th width="40%" class="text-muted">Enrollment Date</th>
                                                 <td>
-                                                    @if(isset($student->invoice->created_at))
+                                                    @if(isset($student->invoice) && $student->invoice->status !== 'approved')
+                                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                            <span class="badge bg-warning text-dark">{{ $student->enrollment_status_label }}</span>
+                                                            @if($student->invoice->status === 'pending_review' && auth()->user()->can('review invoices'))
+                                                                <a href="{{ route('invoices.show', $student->invoice) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">Review</a>
+                                                            @elseif($student->invoice->status === 'reviewed' && auth()->user()->can('approve invoices'))
+                                                                <a href="{{ route('invoices.show', $student->invoice) }}" class="btn btn-sm btn-outline-success rounded-pill px-3">Approve</a>
+                                                            @endif
+                                                        </div>
+                                                    @elseif(isset($student->invoice->created_at))
                                                         {{ $student->invoice->created_at->format('j F, Y') }}
                                                     @else
-                                                        @can('create invoices')
+                                                        @can('Enroll students')
                                                         <a href="{{ url('/addinvoice', $student->id) }}" class="btn btn-sm btn-outline-primary rounded-pill px-4">
                                                             <i class="fas fa-plus-circle me-1"></i> Enroll
                                                         </a>
@@ -379,7 +462,9 @@
                                             <tr>
                                                 <th class="text-muted">Course</th>
                                                 <td>
-                                                    @if(isset($student->invoice) && isset($student->course))
+                                                    @if(isset($student->invoice) && $student->invoice->status !== 'approved')
+                                                        <span class="badge bg-warning text-dark">{{ $student->enrollment_status_label }}</span>
+                                                    @elseif(isset($student->invoice) && isset($student->course))
                                                         <div class="d-flex align-items-center">
                                                             <div>
                                                                 <strong>{{ $student->course->name }}</strong>
@@ -387,7 +472,7 @@
                                                             </div>
                                                         </div>
                                                     @else
-                                                        <span class="text-muted">Not enrolled</span>
+                                                        <span class="text-muted">{{ $student->enrollment_status_label }}</span>
                                                     @endif
                                                 </td>
                                             </tr>
@@ -396,28 +481,32 @@
                                             <tr>
                                                 <th class="text-muted">Classroom</th>
                                                 <td>
-                                                    @if(isset($student->classroom))
-                                                        <div class="d-flex justify-content-between align-items-center">
-                                                            <div>
-                                                                <strong>{{ $student->classroom->name }}</strong>
-                                                                <div class="small text-muted">{{ $student->classroom->location }}</div>
+                                                    @if($student->invoice?->status === 'approved' && $student->course_id !== null)
+                                                        @if(isset($student->classroom))
+                                                            <div class="d-flex justify-content-between align-items-center">
+                                                                <div>
+                                                                    <strong>{{ $student->classroom->name }}</strong>
+                                                                    <div class="small text-muted">{{ $student->classroom->location }}</div>
+                                                                </div>
+                                                                <button type="button"
+                                                                        @click="getClassRooms()"
+                                                                        class="btn btn-sm btn-outline-warning rounded-pill px-4"
+                                                                        data-bs-toggle="modal"
+                                                                        data-bs-target=".assignClassRoom">
+                                                                    <i class="fas fa-sync-alt me-1"></i> Reassign
+                                                                </button>
                                                             </div>
+                                                        @else
                                                             <button type="button"
                                                                     @click="getClassRooms()"
-                                                                    class="btn btn-sm btn-outline-warning rounded-pill px-4"
+                                                                    class="btn btn-sm btn-primary rounded-pill px-4"
                                                                     data-bs-toggle="modal"
                                                                     data-bs-target=".assignClassRoom">
-                                                                <i class="fas fa-sync-alt me-1"></i> Reassign
+                                                                <i class="fas fa-plus me-1"></i> Assign
                                                             </button>
-                                                        </div>
+                                                        @endif
                                                     @else
-                                                        <button type="button"
-                                                                @click="getClassRooms()"
-                                                                class="btn btn-sm btn-primary rounded-pill px-4"
-                                                                data-bs-toggle="modal"
-                                                                data-bs-target=".assignClassRoom">
-                                                            <i class="fas fa-plus me-1"></i> Assign
-                                                        </button>
+                                                        <span class="text-muted">-</span>
                                                     @endif
                                                 </td>
                                             </tr>
@@ -567,122 +656,18 @@
         @include('students.partials.invoicesPayments')
         @include('students.partials.studentExpensesList')
         @include('students.partials.studentAccount')
-        </div>
-    </div>
-    </div>
-    </div>
-
-    @can('record fee payments')
-        @if (isset($student->invoice))
-        <!-- Payment Modal -->
-        <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" style="display: none;" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content border-0 shadow-lg">
-                    <!-- Header -->
-                    <div class="block-header modal-header bg-gradient-info p-4">
-                        <h5 class="modal-title text-white fs-5 fw-bold">
-                            <i class="fas fa-credit-card me-2"></i>Add Payment
-                        </h5>
-                    </div>
-
-                    <!-- Body -->
-                    <div class="modal-body p-4">
-                        <form @submit.prevent="submitPaymentForm" enctype="multipart/form-data">
-                            @csrf
-
-                            <!-- Error Display -->
-                            <div id="formErrors" class="alert alert-danger d-none">
-                                <ul class="mb-0" id="errorList"></ul>
-                            </div>
-
-                            @if(isset($student->invoice->created_at))
-                                <input type="hidden" name="invoice_id" :value="paymentForm.invoice_id">
-                            @endif
-
-                            <!-- Date Field -->
-                            <div class="mb-4">
-                                <label for="date_created" class="form-label text-muted">
-                                    Payment Date
-                                </label>
-                                <input type="date" class="form-control border-2 rounded-3 py-3"
-                                    id="date_created" name="date_created" v-model="paymentForm.date" required>
-                            </div>
-
-                            <!-- Amount and Method Row -->
-                            <div class="row g-3 mb-4">
-                                <!-- Amount -->
-                                <div class="col-md-6">
-                                    <label for="paid_amount" class="form-label text-muted">
-                                        Amount (MMK)
-                                    </label>
-                                    <input type="number" class="form-control border-2 rounded-3"
-                                        id="paid_amount" name="paid_amount" v-model="paymentForm.paid_amount"
-                                        min="0" step="0.01" required>
-                                </div>
-
-                                <!-- Payment Method -->
-                                <div class="col-md-6">
-                                    <label for="payment_method" class="form-label text-muted">
-                                        Payment Method
-                                    </label>
-                                    <select class="form-select border-2 rounded-3 py-3"
-                                        id="payment_method"
-                                        name="payment_method"
-                                        v-model="paymentForm.payment_method"
-                                        required>
-                                        <option disabled value="">-- Select Method --</option>
-                                        <option
-                                            v-for="paymentMethod in paymentMethods"
-                                            :key="paymentMethod.id"
-                                            :value="paymentMethod.id">
-                                            @{{ paymentMethod.name }}
-                                        </option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <!-- Conditional Fields -->
-                            <div class="row g-3 mb-4" v-if="paymentForm.payment_method != cashPaymentId">
-                                <!-- Transaction number -->
-                                <div class="col-md-12">
-                                    <label for="transaction_number" class="form-label text-muted">
-                                        Transaction/Reference no.
-                                    </label>
-                                    <input type="text" class="form-control border-2 rounded-3"
-                                        id="transaction_number" name="transaction_number"
-                                        v-model="paymentForm.transaction_number" required>
-                                </div>
-
-                                <!-- Payment Proof -->
-                                <div class="mb-4">
-                                    <label for="payment_proof" class="form-label text-muted">
-                                        Payment Proof
-                                    </label>
-                                    <input type="file"
-                                        class="form-control border-2 rounded-3"
-                                        id="payment_proof"
-                                        name="payment_proof"
-                                        @change="handleFileUpload"
-                                        accept="image/*,.pdf,.doc,.docx"
-                                        required>
-                                    <div class="form-text">Accepted: JPG, PNG, PDF, DOC (Max 5MB)</div>
-                                </div>
-                            </div>
-
-                            <!-- Footer Buttons -->
-                            <x-form-actions modal />
-                        </form>
-                    </div>
-                </div>
             </div>
         </div>
-        @endif
-    @endcan
-
+        </div>
+    </div>
+    </div>
+    </div>
 
     @can('assign students')
-        @include('students.partials.assignCarModal')
-        @include('students.partials.assignClassRoomModal')
+        @if($student->invoice?->status === 'approved' && $student->course_id !== null)
+            @include('students.partials.assignCarModal')
+            @include('students.partials.assignClassRoomModal')
+        @endif
     @endcan
 </div>
 
@@ -857,13 +842,25 @@
         const classRooms = ref([]);
         const paymentMethods = ref([]);
         const cashPaymentId = ref(null)
+        const createPaymentForm = () => {
+            const today = new Date();
+            const localDate = [
+                today.getFullYear(),
+                String(today.getMonth() + 1).padStart(2, '0'),
+                String(today.getDate()).padStart(2, '0'),
+            ].join('-');
+
+            return {
+                payment_method: null,
+                invoice_id: '{{ $student->invoice->id ?? null }}',
+                paid_amount: '',
+                transaction_number: '',
+                date: localDate,
+                payment_proof: '',
+            };
+        };
         const paymentForm = ref({
-            payment_method: null,
-            invoice_id: '{{ $student->invoice->id ?? null }}',
-            amount: "",
-            date:"",
-            payment_proof:"",
-            wantsJson: true,
+            ...createPaymentForm(),
         });
         const studentAccountAction = ref({
             loading: false,
@@ -1195,26 +1192,22 @@
                     $('#paymentModal').modal('hide');
 
                     //Show success toast or alert
-                    notification('The payment was added successfully!', 'success')
+                    notification(response.data.message || 'Payment submitted for review.', 'success')
 
                     setTimeout(() => {
                         window.location.reload();
                     }, 2000);
 
                     //Reset form fields
-                    paymentForm.value = {
-                        payment_method: null,
-                        invoice_id: '{{ $student->invoice->id ?? null }}',
-                        amount: "",
-                        date: "",
-                        payment_proof: "",
-                        wantsJson: true,
-                    };
+                    paymentForm.value = createPaymentForm();
                 }
             } catch (error) {
                 if (error.response && error.response.status === 422) {
-                    const errors = error.response.data.message;
-                    notification(errors, 'error')
+                    const validationErrors = Object.values(error.response.data.errors || {}).flat();
+                    notification(
+                        error.response.data.message || validationErrors.join('\n') || 'Please check the payment details.',
+                        'error'
+                    );
                 } else {
                     // Handle other errors
                     if (error.response) {

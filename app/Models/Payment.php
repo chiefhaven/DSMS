@@ -18,7 +18,7 @@ class Payment extends Model
 
     public function scopeReadableBy(Builder $query, User $user): Builder
     {
-        return $user->can('view all fee payments')
+        return $user->canAny(['view all fee payments', 'review fee payments', 'approve fee payments'])
             ? $query
             : $query->where('recorded_by_user_id', $user->getKey());
     }
@@ -28,6 +28,10 @@ class Payment extends Model
         parent::boot();
 
         static::creating(function ($model) {
+            if ($model->transaction_id !== null && $model->transaction_id !== '') {
+                return;
+            }
+
             $datePrefix = now()->format('Ymd');
             $prefix = 'DARON' . $datePrefix;
 
@@ -55,6 +59,11 @@ class Payment extends Model
     public function PaymentMethod()
     {
        return $this->belongsTo(PaymentMethod::class);
+    }
+
+    public function Invoice()
+    {
+       return $this->belongsTo(Invoice::class);
     }
 
     public function getActivitylogOptions(): LogOptions

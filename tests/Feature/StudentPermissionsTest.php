@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\Invoice;
 use App\Notifications\StudentTrnApprovalRequestedNotification;
 use App\Notifications\StudentTrnChangeRejectedNotification;
 use Illuminate\Http\UploadedFile;
@@ -88,6 +89,9 @@ class StudentPermissionsTest extends TestCase
                 if ($name === 'attendances') {
                     $table->string('lesson_id')->nullable();
                 }
+                if ($name === 'invoices') {
+                    $table->string('status')->nullable();
+                }
                 if ($name === 'users') {
                     $table->string('name')->nullable();
                     $table->string('email')->nullable();
@@ -108,8 +112,19 @@ class StudentPermissionsTest extends TestCase
         });
         Schema::create('courses', function (Blueprint $table) {
             $table->string('id')->primary();
+            $table->string('name')->nullable();
             $table->string('trainingLevel_id')->nullable();
             $table->softDeletes();
+        });
+        Schema::create('lessons', function (Blueprint $table) {
+            $table->string('id')->primary();
+        });
+        Schema::create('course_lesson', function (Blueprint $table) {
+            $table->string('course_id');
+            $table->string('lesson_id');
+            $table->unsignedInteger('lesson_quantity')->default(0);
+            $table->unsignedInteger('order')->default(0);
+            $table->timestamps();
         });
         DB::table('training_levels')->insert([['id' => 'theory', 'name' => 'theory'], ['id' => 'practical', 'name' => 'practical']]);
         DB::table('instructors')->insert([['id' => 'one'], ['id' => 'two']]);
@@ -193,6 +208,137 @@ class StudentPermissionsTest extends TestCase
         $response = $this->getJson('/api/students')->assertOk();
         $this->assertArrayNotHasKey('error', $response->json());
         $this->assertEqualsCanonicalizing(['car', 'class', 'other'], collect($response->json('data'))->pluck('id')->all());
+    }
+
+    public function test_unenrolled_student_filter_excludes_students_with_a_course(): void
+    {
+        DB::table('students')->insert([
+            'id' => 'enrolled',
+            'fname' => 'Enrolled',
+            'status' => 'In progress',
+            'course_id' => 'course-one',
+            'created_at' => now(),
+        ]);
+        $this->authenticate('financeAdmin');
+
+        $response = $this->getJson('/api/students?status=unenrolled')->assertOk();
+
+        $this->assertEqualsCanonicalizing(
+            ['car', 'class', 'other'],
+            collect($response->json('data'))->pluck('id')->all()
+        );
+    }
+
+    public function test_student_list_shows_invoice_review_stage_and_enrollment_labels(): void
+    {
+        DB::table('courses')->insert([
+            'id' => 'course-one',
+            'name' => 'Defensive Driving',
+        ]);
+        DB::table('students')->insert([
+            ['id' => 'reviewing', 'fname' => 'Reviewing', 'status' => 'In progress', 'course_id' => null, 'created_at' => now()],
+            ['id' => 'waiting-approval', 'fname' => 'Waiting', 'status' => 'In progress', 'course_id' => null, 'created_at' => now()],
+            ['id' => 'course-enrolled', 'fname' => 'Enrolled', 'status' => 'In progress', 'course_id' => 'course-one', 'created_at' => now()],
+        ]);
+        DB::table('invoices')->insert([
+            ['id' => '101', 'student_id' => 'reviewing', 'status' => 'pending_review', 'created_at' => now()],
+            ['id' => '102', 'student_id' => 'waiting-approval', 'status' => 'reviewed', 'created_at' => now()],
+            ['id' => '103', 'student_id' => 'course-enrolled', 'status' => 'approved', 'created_at' => now()],
+        ]);
+        $this->authenticate('financeAdmin');
+
+        $response = $this->getJson('/api/students')->assertOk();
+        $rows = collect($response->json('data'))->keyBy('id');
+
+        $this->assertSame('Reviewing', $rows['reviewing']['course_enrolled']);
+        $this->assertSame('Waiting Approval', $rows['waiting-approval']['course_enrolled']);
+        $this->assertSame('Defensive Driving', $rows['course-enrolled']['course_enrolled']);
+        $this->assertSame('Not enrolled yet', $rows['class']['course_enrolled']);
+        $this->assertStringNotContainsString('>Review</a>', $rows['reviewing']['actions']);
+        $this->assertStringNotContainsString('>Approve</a>', $rows['waiting-approval']['actions']);
+
+        $role = Role::findByName('financeAdmin', 'web');
+        $role->givePermissionTo([
+            Permission::findOrCreate('review invoices', 'web'),
+            Permission::findOrCreate('approve invoices', 'web'),
+        ]);
+        $this->authenticate('financeAdmin');
+
+        $rows = collect($this->getJson('/fetch-students')->assertOk()->json('data'))->keyBy('id');
+        $this->assertStringContainsString('>Review</a>', $rows['reviewing']['actions']);
+        $this->assertStringContainsString(route('invoices.show', 101), $rows['reviewing']['actions']);
+        $this->assertStringNotContainsString('>Approve</a>', $rows['reviewing']['actions']);
+        $this->assertStringContainsString('>Approve</a>', $rows['waiting-approval']['actions']);
+        $this->assertStringContainsString(route('invoices.show', 102), $rows['waiting-approval']['actions']);
+        $this->assertStringNotContainsString('>Review</a>', $rows['waiting-approval']['actions']);
+    }
+
+    public function test_student_list_shows_enroll_action_only_with_permission_and_without_course_or_invoice(): void
+    {
+        DB::table('invoices')->insert([
+            'id' => 'invoice-car',
+            'student_id' => 'car',
+            'created_at' => now(),
+        ]);
+        DB::table('students')->insert([
+            'id' => 'enrolled-action',
+            'fname' => 'Enrolled',
+            'status' => 'In progress',
+            'course_id' => 'course-one',
+            'created_at' => now(),
+        ]);
+        Permission::findOrCreate('Enroll students', 'web');
+        $role = Role::findByName('financeAdmin', 'web');
+
+        $this->authenticate('financeAdmin');
+        $rows = $this->getJson('/api/students')->assertOk()->json('data');
+        $classRow = collect($rows)->firstWhere('id', 'class');
+        $this->assertStringNotContainsString('Enroll', $classRow['actions']);
+        $this->assertStringNotContainsString('Enroll', collect($rows)->firstWhere('id', 'enrolled-action')['actions']);
+
+        $role->givePermissionTo('Enroll students');
+        $this->authenticate('financeAdmin');
+
+        $rows = $this->getJson('/api/students')->assertOk()->json('data');
+        $actions = collect($rows)->keyBy('id')->map(function ($student) {
+            return $student['actions'];
+        });
+
+        $this->assertStringNotContainsString('Enroll', $actions['car']);
+        $this->assertStringContainsString('Enroll', $actions['class']);
+        $this->assertStringNotContainsString('Enroll', $actions['enrolled-action']);
+    }
+
+    public function test_unapproved_student_cannot_be_assigned_to_vehicle_or_classroom(): void
+    {
+        DB::table('students')->insert([
+            'id' => 'pending-assignment',
+            'fname' => 'Pending',
+            'status' => 'In progress',
+            'created_at' => now(),
+        ]);
+        DB::table('invoices')->insert([
+            'id' => 'invoice-pending-assignment',
+            'student_id' => 'pending-assignment',
+            'status' => 'pending_review',
+            'created_at' => now(),
+        ]);
+        $role = Role::create(['name' => 'student-assignment-manager', 'guard_name' => 'web']);
+        $role->givePermissionTo(['assign students', 'view all students']);
+        $this->authenticate('student-assignment-manager');
+
+        $this->postJson('/assignCar', ['student' => 'pending-assignment', 'fleet' => 'Unknown'])
+            ->assertStatus(422);
+        $this->postJson('/unAssignCar', ['student' => 'pending-assignment'])
+            ->assertStatus(422);
+        $this->postJson('/assign-class-room', ['student' => 'pending-assignment', 'classroom' => 'class-one'])
+            ->assertStatus(422);
+
+        $this->assertDatabaseHas('students', [
+            'id' => 'pending-assignment',
+            'fleet_id' => null,
+            'classroom_id' => null,
+        ]);
     }
 
     public function test_student_search_renders_for_an_all_students_reader(): void
@@ -448,6 +594,49 @@ class StudentPermissionsTest extends TestCase
         $this->view('students.partials.invoicesPayments', ['student' => $student])
             ->assertSee('id="invoices"', false)
             ->assertSee('id="payments"', false);
+    }
+
+    public function test_invoice_review_actions_are_available_in_the_student_invoice_tab(): void
+    {
+        $invoice = (new Invoice())->forceFill([
+            'id' => 101,
+            'created_at' => now(),
+            'date_created' => now(),
+            'invoice_number' => 'INV-101',
+            'invoice_total' => 100,
+            'invoice_balance' => 70,
+            'invoice_payment_due_date' => now(),
+            'status' => 'pending_review',
+        ]);
+        $student = (object) [
+            'id' => 'reviewing',
+            'invoice' => $invoice,
+            'payment' => collect(),
+            'enrollment_status_label' => 'Reviewing',
+        ];
+        $reviewer = new User();
+        $reviewer->id = 'invoice-tab-reviewer';
+        $reviewer->save();
+        $reviewer->givePermissionTo(Permission::findOrCreate('review invoices', 'web'));
+        $this->actingAs($reviewer);
+
+        $this->view('students.partials.invoicesPayments', ['student' => $student])
+            ->assertSee('id="invoices"', false)
+            ->assertSee('>Review</a>', false)
+            ->assertSee(route('invoices.show', 101), false);
+
+        $invoice->status = 'reviewed';
+        $student->enrollment_status_label = 'Waiting Approval';
+        $approver = new User();
+        $approver->id = 'invoice-tab-approver';
+        $approver->save();
+        $approver->givePermissionTo(Permission::findOrCreate('approve invoices', 'web'));
+        $this->actingAs($approver);
+
+        $this->view('students.partials.invoicesPayments', ['student' => $student])
+            ->assertSee('id="invoices"', false)
+            ->assertSee('>Approve</a>', false)
+            ->assertSee(route('invoices.show', 101), false);
     }
 
     public function test_student_login_email_requires_account_permission_but_profile_edits_do_not(): void

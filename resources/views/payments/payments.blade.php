@@ -29,10 +29,27 @@
     <div class="content content-full" id="payments">
         <div class="block block-rounded block-bordered">
             <div class="block-content">
-                <!-- Loading spinner -->
-                <div v-if="loadingData" class="d-flex flex-column justify-content-center align-items-center" style="height: 300px;">
-                <span class="spinner-border text-primary"></span>
-                <p class="mt-3">Loading payments...</p>
+                <div v-if="loadingData" class="table-responsive" aria-busy="true" aria-label="Loading payments">
+                    <table class="table table-bordered table-striped table-vcenter mb-0" aria-hidden="true">
+                        <thead>
+                            <tr>
+                                @for ($column = 0; $column < 8; $column++)
+                                    <th><span class="payment-table-skeleton" style="width: 70%; height: 12px;"></span></th>
+                                @endfor
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for ($row = 0; $row < 6; $row++)
+                                <tr>
+                                    @for ($column = 0; $column < 8; $column++)
+                                        <td>
+                                            <span class="payment-table-skeleton" style="width: {{ 45 + (($row * 17 + $column * 13) % 46) }}%; height: 14px;"></span>
+                                        </td>
+                                    @endfor
+                                </tr>
+                            @endfor
+                        </tbody>
+                    </table>
                 </div>
 
                 <!-- DataTable -->
@@ -59,7 +76,7 @@
 
         const payments = createApp({
           setup() {
-            const loadingData = ref(false);
+            const loadingData = ref(true);
 
             onMounted(() => {
               nextTick(() => {
@@ -243,6 +260,21 @@
 
         payments.mount('#payments');
     </script>
+
+    <style>
+        #payments .payment-table-skeleton {
+            display: block;
+            border-radius: .375rem;
+            background: linear-gradient(90deg, #e9edf3 25%, #f4f7fb 50%, #e9edf3 75%);
+            background-size: 200% 100%;
+            animation: payment-table-shimmer 1.4s ease-in-out infinite;
+        }
+
+        @keyframes payment-table-shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+    </style>
 
 <!-- END Hero -->
 

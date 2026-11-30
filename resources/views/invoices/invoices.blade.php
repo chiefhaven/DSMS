@@ -31,7 +31,9 @@
                             <th style="min-width: 10rem">Total</th>
                             <th style="min-width: 10rem">Paid</th>
                             <th style="min-width: 10rem">Balance</th>
+                            <th style="min-width: 10rem">Stage</th>
                             <th style="min-width: 10rem">Date created</th>
+                            <th style="min-width: 10rem">Created by</th>
                             <th style="min-width: 10rem">Due</th>
                             <th style="min-width: 10rem">Updated at</th>
                             </tr>
@@ -138,7 +140,9 @@
               { data: 'total', className: 'text-center' },
               { data: 'paid', className: 'text-center' },
               { data: 'balance', className: 'text-center' },
+              { data: 'status', className: 'text-center' },
               { data: 'date_created', className: 'text-wrap' },
+              { data: 'created_by', className: 'text-wrap' },
               { data: 'due_date', className: 'text-wrap' },
               { data: 'updated_at', className: 'text-wrap' },
             ],

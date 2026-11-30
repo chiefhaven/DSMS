@@ -4,17 +4,24 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\Administrator;
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Student;
 use App\Notifications\StudentAccountSetup;
+use App\Notifications\InvoiceWorkflowNotification;
+use App\Notifications\InvoiceCreatorStatusNotification;
+use App\Notifications\PaymentCreatorStatusNotification;
 use App\Services\StudentAccountSetupDelivery;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Http\UploadedFile;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -22,6 +29,18 @@ use Tests\TestCase;
 class InvoicePermissionsTest extends TestCase
 {
     private const STUDENT = '00000000-0000-4000-8000-000000000011';
+    private array $createdProofFiles = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->createdProofFiles as $proofFile) {
+            if (File::exists($proofFile)) {
+                File::delete($proofFile);
+            }
+        }
+
+        parent::tearDown();
+    }
 
     protected function setUp(): void
     {
@@ -39,6 +58,9 @@ class InvoicePermissionsTest extends TestCase
         }
         (require base_path('database/migrations/2026_11_11_120000_seed_access_permissions.php'))->up();
         (require base_path('database/migrations/2026_11_12_001100_seed_invoice_permissions.php'))->up();
+        (require base_path('database/migrations/2026_12_01_000300_rename_create_invoices_permission_to_enroll_students.php'))->up();
+        (require base_path('database/migrations/2026_12_01_000100_add_fee_payment_review_and_approval_permissions.php'))->up();
+        Permission::findOrCreate('record fee payments', 'web');
         Schema::create('settings', fn (Blueprint $table) => $table->id());
         Schema::create('users', function (Blueprint $table) {
             $table->id();
@@ -70,7 +92,7 @@ class InvoicePermissionsTest extends TestCase
             $table->string('invoice_number');
             $table->string('student_id');
             $table->string('course_id');
-            $table->unsignedBigInteger('user_id')->nullable();
+            $table->uuid('user_id')->nullable();
             $table->decimal('invoice_total');
             $table->decimal('invoice_discount')->default(0);
             $table->decimal('invoice_amount_paid')->default(0);
@@ -80,12 +102,25 @@ class InvoicePermissionsTest extends TestCase
             $table->timestamps();
             $table->softDeletes();
         });
+        (require base_path('database/migrations/2026_11_30_000100_add_invoice_review_and_approval_workflow.php'))->up();
         Schema::create('payments', function (Blueprint $table) {
             $table->id();
             $table->string('student_id');
+            $table->string('amount_paid')->nullable();
+            $table->string('payment_method_id')->nullable();
+            $table->string('transaction_id')->nullable();
+            $table->string('entered_by')->nullable();
+            $table->string('payment_proof')->nullable();
+            $table->string('recorded_by_user_id')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
+        (require base_path('database/migrations/2026_11_30_000200_add_invoice_payment_workflow.php'))->up();
+        Schema::create('payment_methods', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+        });
+        DB::table('payment_methods')->insert(['id' => 1, 'name' => 'Cash']);
         DB::table('courses')->insert(['id' => 'course-1', 'name' => 'Driving']);
         DB::table('students')->insert([
             'id' => self::STUDENT, 'fname' => 'Test', 'sname' => 'Student', 'course_id' => 'course-1',
@@ -108,6 +143,7 @@ class InvoicePermissionsTest extends TestCase
         $rows = $this->getJson('/api/fetchInvoices')->assertOk()->json('data');
         $this->assertCount(1, $rows);
         $this->assertStringContainsString('K60.00', $rows[0]['balance']);
+        $this->assertSame('-', $rows[0]['created_by']);
         $this->assertStringContainsString('View', $rows[0]['actions']);
         $this->assertStringNotContainsString('Edit', $rows[0]['actions']);
         $this->assertStringNotContainsString('Print Invoice', $rows[0]['actions']);
@@ -116,12 +152,12 @@ class InvoicePermissionsTest extends TestCase
         $this->getJson('/api/invoicesHome')->assertOk()->assertJsonCount(1);
         $this->getJson('/api/invoice-view/INV-1')->assertOk()->assertJsonPath('invoice_number', 'INV-1');
         $this->get('/view-invoice/999')->assertNotFound();
-        $this->get('/invoice-pdf/1')->assertForbidden();
-        $this->get('/addinvoice/'.self::STUDENT)->assertForbidden();
-        $this->postJson('/store-invoice', [])->assertForbidden();
-        $this->putJson('/invoices/1', [])->assertForbidden();
-        $this->postJson('/invoice-update', [])->assertForbidden();
-        $this->deleteJson('/invoice-delete/1')->assertForbidden();
+        $this->get('/invoice-pdf/1')->assertNotFound();
+        $this->get('/addinvoice/'.self::STUDENT)->assertNotFound();
+        $this->postJson('/store-invoice', [])->assertNotFound();
+        $this->putJson('/invoices/1', [])->assertNotFound();
+        $this->postJson('/invoice-update', [])->assertNotFound();
+        $this->deleteJson('/invoice-delete/1')->assertNotFound();
         $html = view('layouts.partials.main_nav')->render();
         $this->assertStringContainsString('Invoices', $html);
         $this->assertStringNotContainsString('All students', $html);
@@ -130,23 +166,125 @@ class InvoicePermissionsTest extends TestCase
     public function test_create_and_download_permissions_are_independent(): void
     {
         $role = Role::create(['name' => 'invoice-clerk', 'guard_name' => 'web']);
-        $role->givePermissionTo(['create invoices', 'download invoices']);
+        $role->givePermissionTo(['Enroll students', 'download invoices']);
         $this->authenticate($role);
 
         $this->get('/invoices/create?student='.self::STUDENT)->assertOk();
-        $this->get('/addinvoice/'.self::STUDENT)->assertOk();
+        DB::table('payment_methods')->insert(['id' => 2, 'name' => 'Bank transfer']);
+        $this->get('/addinvoice/'.self::STUDENT)
+            ->assertOk()
+            ->assertSee('value="2"', false)
+            ->assertSee('Bank transfer');
         $this->postJson('/store-invoice', [])->assertUnprocessable();
         $this->get('/invoice-pdf/999')->assertNotFound();
-        $this->getJson('/api/invoices')->assertForbidden();
-        $this->get('/edit-invoice/1')->assertForbidden();
-        $this->deleteJson('/invoices/1')->assertForbidden();
+        $this->getJson('/api/invoices')->assertNotFound();
+        $this->get('/edit-invoice/1')->assertNotFound();
+        $this->deleteJson('/invoices/1')->assertNotFound();
+    }
+
+    public function test_invoice_review_and_approval_actions_open_invoice_details(): void
+    {
+        $invoice = Invoice::findOrFail(1);
+
+        foreach ([
+            ['pending_review', 'review invoices', 'invoice-reviewer-link'],
+            ['reviewed', 'approve invoices', 'invoice-approver-link'],
+        ] as [$status, $permission, $roleName]) {
+            $invoice->status = $status;
+            $invoice->save();
+            $role = Role::create(['name' => $roleName, 'guard_name' => 'web']);
+            $role->givePermissionTo($permission);
+            $this->authenticate($role);
+
+            $this->get('/invoices')->assertOk();
+            $actions = $this->getJson('/api/fetchInvoices')->assertOk()->json('data.0.actions');
+            $this->assertStringContainsString(route('invoices.show', $invoice), $actions);
+            $this->assertStringNotContainsString('<form', $actions);
+        }
+    }
+
+    public function test_enrollment_review_and_approval_notifications_reach_permission_holders_and_superadmins(): void
+    {
+        $this->prepareEnrollment();
+        $reviewer = $this->createNotificationRecipient(2, 'invoice-review-notifier', 'review invoices');
+        $approver = $this->createNotificationRecipient(3, 'invoice-approval-notifier', 'approve invoices');
+        $superAdmin = $this->createNotificationRecipient(4, 'superAdmin');
+        $creator = $this->createNotificationRecipient(5, 'invoice-enrollment-creator', 'Enroll students');
+        DB::table('courses')->where('id', 'course-1')->update(['price' => 100]);
+        $this->actingAs($creator);
+
+        $this->post('/store-invoice', [
+            'student' => self::STUDENT,
+            'course' => 'Driving',
+            'discount' => 0,
+            'paid_amount' => 40,
+            'payment_method' => 1,
+        ])->assertRedirect();
+        $invoice = Invoice::firstOrFail();
+
+        Notification::assertSentTo($reviewer, InvoiceWorkflowNotification::class, function ($notification) use ($reviewer) {
+            return $notification->toDatabase($reviewer)['type'] === 'student_enrollment_review';
+        });
+        Notification::assertSentTo($superAdmin, InvoiceWorkflowNotification::class, function ($notification) use ($superAdmin) {
+            return $notification->toDatabase($superAdmin)['type'] === 'student_enrollment_review';
+        });
+        Notification::assertNotSentTo($approver, InvoiceWorkflowNotification::class);
+
+        $this->actingAs($reviewer);
+        $this->patch(route('invoices.review', $invoice))->assertRedirect(route('invoices.show', $invoice));
+
+        Notification::assertSentTo($approver, InvoiceWorkflowNotification::class, function ($notification) use ($approver) {
+            return $notification->toDatabase($approver)['type'] === 'student_enrollment_approval';
+        });
+        Notification::assertSentTo($superAdmin, InvoiceWorkflowNotification::class, function ($notification) use ($superAdmin) {
+            return $notification->toDatabase($superAdmin)['type'] === 'student_enrollment_approval';
+        });
+
+        Notification::assertSentTo($creator, InvoiceCreatorStatusNotification::class, function ($notification) use ($creator) {
+            return $notification->toDatabase($creator)['type'] === 'invoice_status_reviewed';
+        });
+        Notification::assertSentTo($creator, PaymentCreatorStatusNotification::class, function ($notification) use ($creator) {
+            return $notification->toDatabase($creator)['type'] === 'payment_status_reviewed';
+        });
+
+        $this->actingAs($approver);
+        $this->patch(route('invoices.approve', $invoice))->assertRedirect(route('invoices.show', $invoice));
+
+        Notification::assertSentTo($creator, InvoiceCreatorStatusNotification::class, function ($notification) use ($creator) {
+            return $notification->toDatabase($creator)['type'] === 'invoice_status_approved';
+        });
+        Notification::assertSentTo($creator, PaymentCreatorStatusNotification::class, function ($notification) use ($creator) {
+            return $notification->toDatabase($creator)['type'] === 'payment_status_approved';
+        });
     }
 
     public function test_first_enrollment_sends_a_working_setup_link_without_resetting_existing_password(): void
     {
         $this->prepareEnrollment();
         $data = ['student' => self::STUDENT, 'course' => 'Driving', 'discount' => 0, 'paid_amount' => 0];
-        $this->post('/store-invoice', $data)->assertRedirect(route('students.show', self::STUDENT));
+        $this->post('/store-invoice', $data)->assertRedirect();
+        $invoice = Invoice::firstOrFail();
+        $this->assertSame('pending_review', $invoice->status);
+        $this->assertSame((string) auth()->id(), (string) $invoice->user_id);
+        $this->assertNull(Student::findOrFail(self::STUDENT)->student_number);
+        $this->assertNull(Student::findOrFail(self::STUDENT)->course_id);
+        $this->assertDatabaseCount('payments', 0);
+
+        $deniedReview = $this->patch(route('invoices.review', $invoice));
+        $deniedReview->assertNotFound();
+        $reviewerRole = Role::create(['name' => 'invoice-reviewer', 'guard_name' => 'web']);
+        $reviewerRole->givePermissionTo('review invoices');
+        $this->authenticate($reviewerRole);
+        $this->patch(route('invoices.review', $invoice))->assertRedirect(route('invoices.show', $invoice));
+        $this->patch(route('invoices.approve', $invoice))->assertNotFound();
+
+        $approverRole = Role::create(['name' => 'invoice-approver', 'guard_name' => 'web']);
+        $approverRole->givePermissionTo('approve invoices');
+        $this->authenticate($approverRole);
+        $this->patch(route('invoices.approve', $invoice))->assertRedirect(route('invoices.show', $invoice));
+        $this->assertSame('approved', $invoice->fresh()->status);
+        $this->assertNotNull(Student::findOrFail(self::STUDENT)->student_number);
+        $this->assertSame('course-1', Student::findOrFail(self::STUDENT)->course_id);
 
         $user = User::where('student_id', self::STUDENT)->firstOrFail();
         $this->assertTrue(Hash::check('existing-password', $user->password));
@@ -168,6 +306,7 @@ class InvoicePermissionsTest extends TestCase
         $this->assertTrue(Password::broker()->tokenExists($user, $token));
 
         DB::table('invoices')->where('student_id', self::STUDENT)->delete();
+        $this->authenticate(Role::findByName('enrollment-clerk', 'web'));
         $this->post('/store-invoice', $data)->assertRedirect();
         Notification::assertSentToTimes($user, StudentAccountSetup::class, 1);
         Http::assertSentCount(1);
@@ -194,15 +333,283 @@ class InvoicePermissionsTest extends TestCase
     public function test_enrollment_warns_when_text_fails_but_still_sends_email(): void
     {
         $this->prepareEnrollment(500);
-        $response = $this->post('/store-invoice', [
+        $this->post('/store-invoice', [
             'student' => self::STUDENT, 'course' => 'Driving', 'discount' => 0, 'paid_amount' => 0,
         ])->assertRedirect();
+        $invoice = Invoice::firstOrFail();
+        $reviewerRole = Role::create(['name' => 'invoice-reviewer', 'guard_name' => 'web']);
+        $reviewerRole->givePermissionTo('review invoices');
+        $this->authenticate($reviewerRole);
+        $this->patch(route('invoices.review', $invoice))->assertRedirect();
+        $approverRole = Role::create(['name' => 'invoice-approver', 'guard_name' => 'web']);
+        $approverRole->givePermissionTo('approve invoices');
+        $this->authenticate($approverRole);
+        $response = $this->patch(route('invoices.approve', $invoice))->assertRedirect();
         $alert = json_decode($response->getSession()->get('alert.config'), true);
         $this->assertSame('warning', $alert['icon']);
-        $this->assertStringContainsString('could not be sent by text', $alert['text']);
+        $this->assertStringContainsString('could not be sent by text', $alert['title']);
         $student = Student::findOrFail(self::STUDENT);
         Notification::assertSentTo($student->user, StudentAccountSetup::class);
         $this->assertTrue(Hash::check('existing-password', $student->user->password));
+    }
+
+    public function test_initial_payment_is_recorded_immediately_and_tracks_invoice_review_status(): void
+    {
+        $this->prepareEnrollment();
+        DB::table('courses')->where('id', 'course-1')->update(['price' => 100]);
+        DB::table('payment_methods')->insert(['id' => 2, 'name' => 'Bank transfer']);
+        $data = [
+            'student' => self::STUDENT,
+            'course' => 'Driving',
+            'discount' => 0,
+            'paid_amount' => 40,
+            'payment_method' => 2,
+        ];
+
+        $this->from('/addinvoice/' . self::STUDENT)
+            ->post('/store-invoice', $data)
+            ->assertRedirect('/addinvoice/' . self::STUDENT)
+            ->assertSessionHasErrors(['transaction_number', 'payment_proof']);
+
+        $missingMethodData = $data;
+        unset($missingMethodData['payment_method']);
+        $this->from('/addinvoice/' . self::STUDENT)
+            ->post('/store-invoice', $missingMethodData)
+            ->assertRedirect('/addinvoice/' . self::STUDENT)
+            ->assertSessionHasErrors(['payment_method', 'transaction_number', 'payment_proof']);
+        $this->assertDatabaseCount('invoices', 0);
+
+        $this->post('/store-invoice', $data + [
+            'transaction_number' => 'BANK-REF-001',
+            'payment_proof' => UploadedFile::fake()->image('receipt.png'),
+        ])->assertRedirect();
+
+        $invoice = Invoice::firstOrFail();
+        $this->assertSame('pending_review', $invoice->status);
+        $this->assertSame('Bank transfer', $invoice->invoice_payment_method);
+        $this->assertNull($invoice->payment_proof_path);
+        $this->assertDatabaseCount('payments', 1);
+        $payment = Payment::where('invoice_id', $invoice->getKey())->firstOrFail();
+        $this->assertSame('reviewing', $payment->status);
+        $this->assertSame('2', (string) $payment->payment_method_id);
+        $this->assertSame('BANK-REF-001', $payment->transaction_id);
+        $this->assertNotNull($payment->payment_proof);
+        $this->createdProofFiles[] = public_path('media/paymentProof/' . $payment->payment_proof);
+        $this->assertFileExists(end($this->createdProofFiles));
+        $paymentRecorderId = $payment->recorded_by_user_id;
+        $this->assertNull(Student::findOrFail(self::STUDENT)->student_number);
+
+        $reviewerRole = Role::create(['name' => 'proof-reviewer', 'guard_name' => 'web']);
+        $reviewerRole->givePermissionTo('review invoices');
+        $this->authenticate($reviewerRole);
+        $this->patch(route('invoices.review', $invoice))->assertRedirect();
+        $this->assertSame('reviewed', $payment->fresh()->status);
+
+        $approverRole = Role::create(['name' => 'proof-approver', 'guard_name' => 'web']);
+        $approverRole->givePermissionTo('approve invoices');
+        $this->authenticate($approverRole);
+        $this->patch(route('invoices.approve', $invoice))->assertRedirect();
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseHas('payments', [
+            'invoice_id' => $invoice->getKey(),
+            'student_id' => self::STUDENT,
+            'amount_paid' => 40,
+            'recorded_by_user_id' => $paymentRecorderId,
+            'status' => 'approved',
+        ]);
+        $this->assertSame('approved', $invoice->fresh()->status);
+    }
+
+    public function test_initial_cash_payment_does_not_require_reference_or_proof(): void
+    {
+        $this->prepareEnrollment();
+        DB::table('courses')->where('id', 'course-1')->update(['price' => 100]);
+
+        $this->post('/store-invoice', [
+            'student' => self::STUDENT,
+            'course' => 'Driving',
+            'discount' => 0,
+            'paid_amount' => 40,
+            'payment_method' => 1,
+        ])->assertRedirect();
+
+        $payment = Payment::where('invoice_id', Invoice::firstOrFail()->getKey())->firstOrFail();
+        $this->assertSame('1', (string) $payment->payment_method_id);
+        $this->assertNotEmpty($payment->transaction_id);
+        $this->assertNull($payment->payment_proof);
+    }
+
+    public function test_super_admin_enrollment_and_initial_payment_are_approved_immediately(): void
+    {
+        $this->prepareEnrollment();
+        DB::table('courses')->where('id', 'course-1')->update(['price' => 100]);
+        $this->authenticate(Role::findByName('superAdmin', 'web'));
+
+        $this->post('/store-invoice', [
+            'student' => self::STUDENT,
+            'course' => 'Driving',
+            'discount' => 0,
+            'paid_amount' => 40,
+            'payment_method' => 1,
+        ])->assertRedirect();
+
+        $invoice = Invoice::firstOrFail();
+        $payment = Payment::where('invoice_id', $invoice->getKey())->firstOrFail();
+        $student = Student::findOrFail(self::STUDENT);
+
+        $this->assertSame('approved', $invoice->status);
+        $this->assertSame('approved', $payment->status);
+        $this->assertSame((string) auth()->id(), (string) $invoice->reviewed_by_user_id);
+        $this->assertSame((string) auth()->id(), (string) $invoice->approved_by_user_id);
+        $this->assertSame('course-1', $student->course_id);
+        $this->assertNotNull($student->student_number);
+        $this->assertSame(60.0, (float) $invoice->invoice_balance);
+    }
+
+    public function test_super_admin_subsequent_payment_is_approved_and_updates_invoice_balance(): void
+    {
+        $this->prepareEnrollment();
+        $invoiceId = DB::table('invoices')->insertGetId([
+            'invoice_number' => 'INV-SUPER-ADMIN',
+            'student_id' => self::STUDENT,
+            'course_id' => 'course-1',
+            'invoice_total' => 100,
+            'invoice_amount_paid' => 0,
+            'invoice_balance' => 100,
+            'status' => 'approved',
+            'date_created' => '2026-01-01',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->authenticate(Role::findByName('superAdmin', 'web'));
+
+        $this->postJson('/payments', [
+            'invoice_id' => $invoiceId,
+            'payment_method' => 1,
+            'paid_amount' => 25,
+        ])->assertOk()->assertJson(['message' => 'Payment approved.']);
+
+        $payment = Payment::where('invoice_id', $invoiceId)->firstOrFail();
+        $invoice = Invoice::findOrFail($invoiceId);
+        $this->assertSame('approved', $payment->status);
+        $this->assertSame(25.0, (float) $invoice->invoice_amount_paid);
+        $this->assertSame(75.0, (float) $invoice->invoice_balance);
+    }
+
+    public function test_initial_payment_cannot_exceed_course_fee_after_discount(): void
+    {
+        $this->prepareEnrollment();
+        DB::table('courses')->where('id', 'course-1')->update(['price' => 100]);
+
+        $this->from('/addinvoice/' . self::STUDENT)
+            ->post('/store-invoice', [
+                'student' => self::STUDENT,
+                'course' => 'Driving',
+                'discount' => 20,
+                'paid_amount' => 81,
+                'payment_method' => 1,
+            ])
+            ->assertRedirect('/addinvoice/' . self::STUDENT)
+            ->assertSessionHasErrors('paid_amount');
+
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_payable_balance_reserves_payments_awaiting_review_or_approval(): void
+    {
+        DB::table('payments')->insert([
+            [
+                'student_id' => self::STUDENT,
+                'invoice_id' => 1,
+                'amount_paid' => 20,
+                'status' => 'reviewing',
+            ],
+            [
+                'student_id' => self::STUDENT,
+                'invoice_id' => 1,
+                'amount_paid' => 15,
+                'status' => 'reviewed',
+            ],
+            [
+                'student_id' => self::STUDENT,
+                'invoice_id' => 1,
+                'amount_paid' => 10,
+                'status' => 'approved',
+            ],
+        ]);
+
+        $this->assertSame(25.0, Invoice::findOrFail(1)->payableBalance());
+    }
+
+    public function test_subsequent_invoice_payment_is_reviewed_and_approved_before_balance_updates(): void
+    {
+        $this->prepareEnrollment();
+        DB::table('courses')->where('id', 'course-1')->update(['price' => 100]);
+        $this->post('/store-invoice', [
+            'student' => self::STUDENT,
+            'course' => 'Driving',
+            'discount' => 0,
+            'paid_amount' => 0,
+        ])->assertRedirect();
+        $invoice = Invoice::firstOrFail();
+
+        $reviewerRole = Role::create(['name' => 'subsequent-payment-reviewer', 'guard_name' => 'web']);
+        $reviewerRole->givePermissionTo('review invoices');
+        $this->authenticate($reviewerRole);
+        $this->patch(route('invoices.review', $invoice))->assertRedirect();
+
+        $approverRole = Role::create(['name' => 'subsequent-payment-approver', 'guard_name' => 'web']);
+        $approverRole->givePermissionTo('approve invoices');
+        $this->authenticate($approverRole);
+        $this->patch(route('invoices.approve', $invoice))->assertRedirect();
+        $this->assertSame(100.0, (float) $invoice->fresh()->invoice_balance);
+
+        $paymentReviewerRole = Role::create(['name' => 'fee-payment-reviewer', 'guard_name' => 'web']);
+        $paymentReviewerRole->givePermissionTo('review fee payments');
+        $paymentApproverRole = Role::create(['name' => 'fee-payment-approver', 'guard_name' => 'web']);
+        $paymentApproverRole->givePermissionTo('approve fee payments');
+
+        $recorderRole = Role::create(['name' => 'subsequent-payment-recorder', 'guard_name' => 'web']);
+        $recorderRole->givePermissionTo('record fee payments');
+        $this->authenticate($recorderRole);
+        $this->postJson('/add-payment', [
+            'invoice_id' => $invoice->getKey(),
+            'payment_method' => 1,
+            'paid_amount' => 25,
+        ])->assertOk()->assertJson(['message' => 'Payment submitted for review.']);
+
+        $payment = Payment::where('invoice_id', $invoice->getKey())->firstOrFail();
+        $this->assertSame('reviewing', $payment->status);
+        $this->assertSame(0.0, (float) $invoice->fresh()->invoice_amount_paid);
+        $this->assertSame(100.0, (float) $invoice->fresh()->invoice_balance);
+        $this->postJson('/add-payment', [
+            'invoice_id' => $invoice->getKey(),
+            'payment_method' => 1,
+            'paid_amount' => 80,
+        ])->assertStatus(422);
+        $this->assertDatabaseCount('payments', 1);
+
+        $this->authenticate($reviewerRole);
+        $this->patch(route('payments.review', $payment))->assertNotFound();
+
+        $this->authenticate($paymentReviewerRole);
+        $reviewResponse = $this->patch(route('payments.review', $payment))->assertRedirect(route('invoices.show', $invoice));
+        $reviewToast = json_decode($reviewResponse->getSession()->get('alert.config'), true);
+        $this->assertSame('success', $reviewToast['icon']);
+        $this->assertSame('reviewed', $payment->fresh()->status);
+        $this->assertSame(100.0, (float) $invoice->fresh()->invoice_balance);
+
+        $this->authenticate($approverRole);
+        $this->patch(route('payments.approve', $payment))->assertNotFound();
+
+        $this->authenticate($paymentApproverRole);
+        $approveResponse = $this->patch(route('payments.approve', $payment))->assertRedirect(route('invoices.show', $invoice));
+        $approveToast = json_decode($approveResponse->getSession()->get('alert.config'), true);
+        $this->assertSame('success', $approveToast['icon']);
+        $this->assertSame('approved', $payment->fresh()->status);
+        $this->assertSame(25.0, (float) $invoice->fresh()->invoice_amount_paid);
+        $this->assertSame(75.0, (float) $invoice->fresh()->invoice_balance);
     }
 
     public function test_setup_delivery_does_not_log_setup_links_when_mail_uses_log_transport(): void
@@ -259,13 +666,14 @@ class InvoicePermissionsTest extends TestCase
         });
         (require base_path('database/migrations/2014_10_12_100000_create_password_reset_tokens_table.php'))->up();
         DB::table('invoices')->delete();
+        DB::table('payments')->delete();
         DB::table('students')->where('id', self::STUDENT)->update(['phone' => '0991234567', 'course_id' => null]);
         DB::table('users')->insert([
             'id' => 1, 'student_id' => self::STUDENT, 'name' => 'Test Student',
             'email' => 'student@example.test', 'password' => Hash::make('existing-password'),
         ]);
         $role = Role::create(['name' => 'enrollment-clerk', 'guard_name' => 'web']);
-        $role->givePermissionTo('create invoices');
+        $role->givePermissionTo('Enroll students');
         $this->authenticate($role);
         $administrator = new Administrator;
         $administrator->fname = 'Test';
@@ -340,13 +748,56 @@ class InvoicePermissionsTest extends TestCase
         ]);
         (require base_path('database/migrations/2026_11_12_001100_seed_invoice_permissions.php'))->up();
         (require base_path('database/migrations/2026_11_12_001100_seed_invoice_permissions.php'))->up();
-        $this->assertTrue($role->fresh()->hasPermissionTo('create invoices'));
+        $this->assertTrue($role->fresh()->hasPermissionTo('Enroll students'));
         $this->assertFalse($role->fresh()->hasPermissionTo('delete invoices'));
         $this->assertDatabaseHas(config('permission.table_names.model_has_permissions'), [
             'permission_id' => Permission::findByName('delete invoices')->id,
             'model_type' => $user->getMorphClass(),
             'model_id' => $user->id,
         ]);
+    }
+
+    public function test_legacy_create_invoice_permission_is_renamed_without_losing_grants(): void
+    {
+        $legacy = Permission::findOrCreate('create invoices', 'web');
+        $role = Role::create(['name' => 'legacy-enrollment', 'guard_name' => 'web']);
+        $role->givePermissionTo($legacy);
+        $user = new User();
+        $user->id = 'legacy-enrollment-user';
+        DB::table(config('permission.table_names.model_has_permissions'))->insert([
+            'permission_id' => $legacy->getKey(),
+            'model_type' => $user->getMorphClass(),
+            'model_id' => $user->id,
+        ]);
+
+        (require base_path('database/migrations/2026_12_01_000300_rename_create_invoices_permission_to_enroll_students.php'))->up();
+        (require base_path('database/migrations/2026_12_01_000300_rename_create_invoices_permission_to_enroll_students.php'))->up();
+
+        $renamed = Permission::findByName('Enroll students', 'web');
+        $this->assertTrue($role->fresh()->hasPermissionTo($renamed));
+        $this->assertDatabaseMissing(config('permission.table_names.permissions'), ['name' => 'create invoices']);
+        $this->assertDatabaseHas(config('permission.table_names.model_has_permissions'), [
+            'permission_id' => $renamed->getKey(),
+            'model_type' => $user->getMorphClass(),
+            'model_id' => $user->id,
+        ]);
+    }
+
+    private function createNotificationRecipient(int $id, string $roleName, ?string $permission = null): User
+    {
+        $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+        if ($permission) {
+            $role->givePermissionTo($permission);
+        }
+
+        $user = new User();
+        $user->id = $id;
+        $user->name = $roleName;
+        $user->email = $roleName . '@example.test';
+        $user->save();
+        $user->assignRole($role);
+
+        return $user;
     }
 
     private function authenticate(Role $role): void

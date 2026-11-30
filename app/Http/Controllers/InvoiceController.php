@@ -9,32 +9,43 @@ use App\Models\Course;
 use App\Models\Fleet;
 use App\Models\Student;
 use App\Models\Payment;
+use App\Models\PaymentMethod;
 use App\Models\Setting;
 use App\Http\Requests\UpdateInvoiceRequest;
 use App\Models\Administrator;
 use App\Models\Classroom;
 use App\Notifications\StudentEnrolled;
 use App\Notifications\StudentEnrollment;
+use App\Notifications\InvoiceCreatorStatusNotification;
+use App\Notifications\PaymentCreatorStatusNotification;
 use Illuminate\Support\Str;
 use Auth;
-use Exception;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\File;
 use RealRashid\SweetAlert\Facades\Alert;
 use PDF;
 use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 use App\Services\StudentNumber;
 use App\Services\StudentAccountSetupDelivery;
+use App\Services\InvoiceWorkflowNotificationService;
+use App\Services\WorkflowCreatorNotificationService;
+use Throwable;
 
 
 class InvoiceController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:view invoices')->only(['index', 'fetchInvoices', 'show', 'search']);
-        $this->middleware('permission:create invoices')->only(['create', 'store']);
+        $this->middleware('permission:view invoices|review invoices|approve invoices')->only(['index', 'fetchInvoices', 'search']);
+        $this->middleware('permission:view invoices|review invoices|approve invoices|review fee payments|approve fee payments')->only('show');
+        $this->middleware('permission:Enroll students')->only(['create', 'store']);
+        $this->middleware('permission:review invoices')->only('review');
+        $this->middleware('permission:approve invoices')->only('approve');
+        $this->middleware('permission:review invoices|approve invoices|review fee payments|approve fee payments')->only('paymentProof');
         $this->middleware('permission:edit invoices')->only(['edit', 'update']);
         $this->middleware('permission:delete invoices')->only('destroy');
         $this->middleware('permission:download invoices')->only('invoicePDF');
@@ -68,6 +79,8 @@ class InvoiceController extends Controller
                             ->orWhere('sname', 'like', "%$search%");
                       })->orWhereHas('Student.course', function ($q) use ($search) {
                           $q->where('name', 'like', "%$search%");
+                      })->orWhereHas('User', function ($q) use ($search) {
+                          $q->where('name', 'like', "%$search%");
                       });
             });
         }
@@ -82,6 +95,9 @@ class InvoiceController extends Controller
             ->addColumn('student_name', function ($invoice) {
                 $middle = $invoice->student->mname ? $invoice->student->mname . ' ' : '';
                 return '<span class="text-uppercase">' . e($invoice->student->fname) . ' ' . e($middle) . '<b>' . e($invoice->student->sname) . '</b></span>';
+            })
+            ->addColumn('created_by', function ($invoice) {
+                return e($invoice->User->name ?? '-');
             })
             ->addColumn('course', function ($invoice) {
                 return $invoice->course->name;
@@ -119,6 +135,7 @@ class InvoiceController extends Controller
                             </span>
                         </strong>';
             })
+            ->addColumn('status', fn ($invoice) => str_replace('_', ' ', ucfirst($invoice->status ?? 'approved')))
             ->addColumn('due_date', function ($invoice) {
                 return $invoice->invoice_payment_due_date
                     ? $invoice->invoice_payment_due_date->format('d M, Y')
@@ -142,11 +159,23 @@ class InvoiceController extends Controller
                 $edit = '';
                 $delete = '';
                 $print = '';
+                $review = '';
+                $approve = '';
 
-                if (auth()->user()->can('edit invoices')) {
+                if (auth()->user()->can('edit invoices') && $invoice->status === 'approved') {
                     $edit = '<a class="dropdown-item" href="' . route('invoices.edit', $invoice->id) . '">
                                 <i class="fa fa-pencil"></i> Edit
                             </a>';
+                }
+
+                if (auth()->user()->can('review invoices') && $invoice->status === 'pending_review') {
+                    $review = '<a class="dropdown-item" href="' . route('invoices.show', $invoice->id) . '">'
+                        . '<i class="fa fa-check"></i> Review</a>';
+                }
+
+                if (auth()->user()->can('approve invoices') && $invoice->status === 'reviewed') {
+                    $approve = '<a class="dropdown-item" href="' . route('invoices.show', $invoice->id) . '">'
+                        . '<i class="fa fa-user-check"></i> Approve and enroll</a>';
                 }
 
                 if (auth()->user()->can('download invoices')) {
@@ -168,12 +197,12 @@ class InvoiceController extends Controller
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" data-bs-toggle="dropdown"><i class="fa fa-angle-down me-1" aria-hidden="true"></i> Actions</button>
                         <div class="dropdown-menu dropdown-menu-end">
-                            ' . $view . $edit . $delete . $print .'
+                            ' . $view . $review . $approve . $edit . $delete . $print .'
                         </div>
                     </div>
                 ';
             })
-            ->rawColumns(['actions','total', 'paid', 'student_name', 'balance']) // allow HTML in 'actions'
+            ->rawColumns(['actions','total', 'paid', 'student_name', 'balance'])
             ->make(true);
     }
 
@@ -191,9 +220,20 @@ class InvoiceController extends Controller
         $course = Course::all();
         $classrooms = Classroom::all();
         $fleets = Fleet::all();
+        $paymentMethods = PaymentMethod::orderBy('name')->get();
+        $defaultPaymentMethodId = optional(
+            $paymentMethods->firstWhere('name', 'Cash') ?? $paymentMethods->first()
+        )->getKey();
         $student = Student::findOrFail($id);
 
-        return view('invoices.addinvoice', compact('course', 'student', 'fleets', 'classrooms'));
+        return view('invoices.addinvoice', compact(
+            'course',
+            'student',
+            'fleets',
+            'classrooms',
+            'paymentMethods',
+            'defaultPaymentMethodId'
+        ));
     }
 
     /**
@@ -204,162 +244,266 @@ class InvoiceController extends Controller
      */
     public function store(Request $request)
     {
-        $messages = [
+        $cashPaymentMethodId = PaymentMethod::where('name', 'Cash')->value('id');
+        $nonCashInitialPayment = (float) $request->input('paid_amount', 0) > 0
+            && (string) $request->input('payment_method') !== (string) $cashPaymentMethodId;
+
+        $validated = $request->validate([
+            'student' => ['required', 'uuid', 'exists:students,id'],
+            'course' => ['required', 'exists:courses,name'],
+            'discount' => ['nullable', 'numeric', 'min:0'],
+            'paid_amount' => ['required', 'numeric', 'min:0'],
+            'payment_method' => [
+                Rule::requiredIf(fn () => (float) $request->input('paid_amount', 0) > 0),
+                'nullable',
+                Rule::exists('payment_methods', 'id'),
+            ],
+            'transaction_number' => [
+                Rule::requiredIf($nonCashInitialPayment),
+                'nullable',
+                'string',
+                'max:255',
+            ],
+            'payment_proof' => [
+                Rule::requiredIf($nonCashInitialPayment),
+                'nullable',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:5120',
+            ],
+        ], [
             'student.required' => 'Please choose a Student!',
-            'course.required'   => 'Please choose a Course',
-            'discount.numeric' => 'Discount must be a number greater than zero',
-            'paid_amount.numeric' => 'Amount Paid must be a number',
-            'paid_amount.min:0' => 'Amount Paid must be at least zero',
-        ];
+            'course.required' => 'Please choose a Course',
+            'transaction_number.required' => 'Transaction/reference number required for non-cash payments.',
+            'payment_proof.required' => 'Payment proof required.',
+        ]);
 
-        // Validate the request
-        $this->validate($request, [
-            'student'  =>'required',
-            'course' =>'required',
-            'discount'   =>'numeric|min:0',
-            'paid_amount'   =>'numeric|min:0'
-        ], $messages);
-
-        $post = $request->All();
-
-        $invoice = new Invoice;
-
-        $user = Auth::user();
-
-        $discount = (float)$post['discount'];
-
-        if(isset($discount)){
-
-            $discount = $discount;
+        $discount = (float) ($validated['discount'] ?? 0);
+        $paymentMethod = isset($validated['payment_method'])
+            ? PaymentMethod::findOrFail($validated['payment_method'])
+            : null;
+        $invoiceTotal = havenUtils::invoiceDiscountedPrice($validated['course'], $discount);
+        if ((float) $validated['paid_amount'] > max(0, (float) $invoiceTotal)) {
+            throw ValidationException::withMessages([
+                'paid_amount' => 'Amount paid cannot exceed course fees after discount.',
+            ]);
         }
 
-        else{
+        $courseId = havenUtils::courseID($validated['course']);
+        $coursePrice = havenUtils::coursePrice($validated['course']);
+        $transactionNumber = $validated['transaction_number'] ?? null;
+        $paymentProofFilename = null;
+        $isSuperAdmin = Auth::user()->hasRole('superAdmin');
+        $uploadedPaymentProofPath = null;
+        if ($request->hasFile('payment_proof')) {
+            $paymentProofFilename = Str::uuid() . '.' . $request->file('payment_proof')->extension();
+            $paymentProofDirectory = public_path('media/paymentProof');
+            if (!File::isDirectory($paymentProofDirectory)
+                && !File::makeDirectory($paymentProofDirectory, 0755, true)) {
+                throw new \RuntimeException('Unable to create the payment proof directory.');
+            }
 
-            $discount = 0;
+            $request->file('payment_proof')->move($paymentProofDirectory, $paymentProofFilename);
+            $uploadedPaymentProofPath = $paymentProofDirectory . DIRECTORY_SEPARATOR . $paymentProofFilename;
         }
 
-        $student_id = $post['student'];
-        //$fleet_id = havenUtils::fleetID($post['fleet']);
-        $invoice_total = havenUtils::invoiceDiscountedPrice($post['course'], $discount);
-        $invoice_balance = havenUtils::invoiceBalance($post['paid_amount'], $invoice_total);
-        $courseId = havenUtils::courseID($post['course']);
-        $coursePrice = havenUtils::coursePrice($post['course']);
-
-
-        if(isset($post['date_created'])){
-
-            $date_created = $post['date_created'];
-        }
-        else{
-
-            $date_created = date('Y/m/d');
-        }
-
-        if(isset($post['invoice_due_date'])){
-
-            $invoice_due_date = $post['invoice_due_date'];
-        }
-        else{
-
-            $start_date = date('Y-m-d');
-            $invoice_due_date = date('Y-m-d', strtotime( $start_date . " +15 days"));
-
-        }
-
-        $invoiceNumber = havenUtils::generateInvoiceNumber();
-
-
-        $invoice->invoice_number = $invoiceNumber;
-        $invoice->student_id = $student_id;
-        $invoice->course_id = $courseId;
-        $invoice->course_price = $coursePrice;
-        $invoice->invoice_total = $invoice_total;
-        $invoice->invoice_discount = $discount;
-        $invoice->invoice_amount_paid = $post['paid_amount'];
-        $invoice->invoice_balance = $invoice_balance;
-        $invoice->invoice_payment_due_date   = $invoice_due_date;
-        $invoice->invoice_payment_method = 'Cash';
-        $invoice->invoice_terms = '';
-        $invoice->date_created = $date_created;
-
-
-
-        $student = Student::where('id', $student_id)->firstOrFail();
-        $student->course_id = $courseId;
-        //$student->fleet_id = $fleet_id;
-
-
-        $sms = new NotificationController;
-
-
-        if(Invoice::where('student_id', '=', $student_id)->count() > 0){
-            Alert::toast('There is already an invoice for '.$student->fname.'. Can not be re-enrolled. You must delete the invoice first', 'warning');
-        }
-
-        else{
-            $firstEnrollment = DB::transaction(function () use ($invoice, $student, $student_id) {
-                $lockedStudent = Student::whereKey($student_id)->lockForUpdate()->firstOrFail();
-                $firstEnrollment = $lockedStudent->student_number === null;
-                if (Invoice::where('student_id', $student_id)->exists()) {
+        try {
+            $invoice = DB::transaction(function () use (
+                $validated,
+                $discount,
+                $paymentMethod,
+                $transactionNumber,
+                $invoiceTotal,
+                $courseId,
+                $coursePrice,
+                $paymentProofFilename,
+                $isSuperAdmin
+            ) {
+                $student = Student::whereKey($validated['student'])->lockForUpdate()->firstOrFail();
+                if (Invoice::where('student_id', $student->getKey())->exists()) {
                     throw ValidationException::withMessages([
-                        'student' => 'Student is already enrolled.',
+                        'student' => 'Student already has an invoice and cannot be enrolled again.',
                     ]);
                 }
-                $invoice->save();
-                $student->student_number = app(StudentNumber::class)->assign($student_id, $invoice->created_at);
-                $student->save();
 
-                if ($invoice->invoice_amount_paid > 0) {
-                    $payment = new Payment;
-                    $payment->amount_paid = $invoice->invoice_amount_paid;
-                    $payment->payment_method_id = 1;
-                    $payment->transaction_id = Str::random(14);
-                    $payment->student_id = $student_id;
+                $invoice = new Invoice();
+                $invoice->invoice_number = havenUtils::generateInvoiceNumber();
+                $invoice->student_id = $student->getKey();
+                $invoice->user_id = Auth::id();
+                $invoice->course_id = $courseId;
+                $invoice->course_price = $coursePrice;
+                $invoice->invoice_total = $invoiceTotal;
+                $invoice->invoice_discount = $discount;
+                $invoice->invoice_amount_paid = $validated['paid_amount'];
+                $invoice->invoice_balance = havenUtils::invoiceBalance($validated['paid_amount'], $invoiceTotal);
+                $invoice->invoice_payment_due_date = $validated['invoice_due_date'] ?? date('Y-m-d', strtotime('+15 days'));
+                $invoice->invoice_payment_method = $paymentMethod ? $paymentMethod->name : 'Cash';
+                $invoice->invoice_terms = '';
+                $invoice->date_created = $validated['date_created'] ?? date('Y/m/d');
+                $invoice->status = $isSuperAdmin ? 'reviewed' : 'pending_review';
+                if ($isSuperAdmin) {
+                    $invoice->reviewed_by_user_id = Auth::id();
+                    $invoice->reviewed_at = now();
+                }
+                $invoice->save();
+
+                if ((float) $validated['paid_amount'] > 0) {
+                    $payment = new Payment();
+                    $payment->invoice_id = $invoice->getKey();
+                    $payment->student_id = $student->getKey();
+                    $payment->amount_paid = $validated['paid_amount'];
+                    $payment->payment_method_id = $paymentMethod->getKey();
+                    $payment->transaction_id = $transactionNumber;
+                    $payment->payment_proof = $paymentProofFilename;
                     $payment->entered_by = Auth::user()->name;
                     $payment->recorded_by_user_id = Auth::id();
+                    $payment->status = $isSuperAdmin ? 'reviewed' : 'reviewing';
                     $payment->save();
                 }
-                return $firstEnrollment;
+
+                return $invoice;
             });
-            $setupFailures = $firstEnrollment ? app(StudentAccountSetupDelivery::class)->send($student) : [];
+        } catch (Throwable $exception) {
+            if ($uploadedPaymentProofPath && File::exists($uploadedPaymentProofPath)
+                && !File::delete($uploadedPaymentProofPath)) {
+                Log::error('Invoice creation rolled back but its payment proof could not be removed.', [
+                    'path' => $uploadedPaymentProofPath,
+                ]);
+            }
+
+            throw $exception;
+        }
+
+        if ($isSuperAdmin) {
+            return $this->approve($request, $invoice);
+        }
+
+        app(InvoiceWorkflowNotificationService::class)->notifyReviewers($invoice);
+
+        $submissionMessage = (float) $validated['paid_amount'] > 0
+            ? 'Invoice and initial payment submitted for review. The student will be enrolled after approval.'
+            : 'Invoice submitted for review. The student will be enrolled after approval.';
+        Alert::toast($submissionMessage, 'success');
+
+        return redirect()->route('invoices.show', $invoice);
+    }
+
+    public function review(Request $request, Invoice $invoice)
+    {
+        DB::transaction(function () use ($invoice) {
+            $lockedInvoice = Invoice::whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
+            abort_unless($lockedInvoice->status === 'pending_review', 422, 'Only invoices awaiting review can be reviewed.');
+
+            $lockedInvoice->status = 'reviewed';
+            $lockedInvoice->reviewed_by_user_id = Auth::id();
+            $lockedInvoice->reviewed_at = now();
+            $lockedInvoice->save();
+
+            Payment::where('invoice_id', $lockedInvoice->getKey())
+                ->update(['status' => 'reviewed', 'updated_at' => now()]);
+        });
+
+        $invoice->refresh();
+        app(InvoiceWorkflowNotificationService::class)->notifyApprovers($invoice);
+        $creatorNotifications = app(WorkflowCreatorNotificationService::class);
+        $creatorNotifications->notifyInvoiceCreator($invoice, InvoiceCreatorStatusNotification::REVIEWED);
+        foreach (Payment::where('invoice_id', $invoice->getKey())->get() as $payment) {
+            $creatorNotifications->notifyPaymentCreator($payment, PaymentCreatorStatusNotification::REVIEWED);
+        }
+
+        $reviewMessage = (float) $invoice->invoice_amount_paid > 0
+            ? 'Invoice and initial payment reviewed and ready for approval.'
+            : 'Invoice reviewed and ready for approval.';
+
+        Alert::toast($reviewMessage, 'success');
+
+        return redirect()->route('invoices.show', $invoice);
+    }
+
+    public function approve(Request $request, Invoice $invoice)
+    {
+        $firstEnrollment = DB::transaction(function () use ($invoice) {
+            $lockedInvoice = Invoice::whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
+            abort_unless($lockedInvoice->status === 'reviewed', 422, 'Only reviewed invoices can be approved.');
+
+            $student = Student::whereKey($lockedInvoice->student_id)->lockForUpdate()->firstOrFail();
+            $firstEnrollment = $student->student_number === null;
+            $student->course_id = $lockedInvoice->course_id;
+            $student->student_number = app(StudentNumber::class)->assign(
+                $student->getKey(),
+                $lockedInvoice->created_at
+            );
+            $student->save();
+
+            if ((float) $lockedInvoice->invoice_amount_paid > 0) {
+                $payment = Payment::where('invoice_id', $lockedInvoice->getKey())
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$payment) {
+                    $payment = new Payment();
+                    $payment->invoice_id = $lockedInvoice->getKey();
+                    $payment->amount_paid = $lockedInvoice->invoice_amount_paid;
+                    $payment->payment_method_id = 1;
+                    $payment->student_id = $student->getKey();
+                    $payment->entered_by = Auth::user()->name;
+                    $payment->recorded_by_user_id = Auth::id();
+                }
+
+                $payment->status = 'approved';
+                $payment->save();
+            }
+
+            $lockedInvoice->status = 'approved';
+            $lockedInvoice->approved_by_user_id = Auth::id();
+            $lockedInvoice->approved_at = now();
+            $lockedInvoice->save();
+
+            return $firstEnrollment;
+        });
+
+        $invoice->refresh();
+        $creatorNotifications = app(WorkflowCreatorNotificationService::class);
+        $creatorNotifications->notifyInvoiceCreator($invoice, InvoiceCreatorStatusNotification::APPROVED);
+        foreach (Payment::where('invoice_id', $invoice->getKey())->where('status', 'approved')->get() as $payment) {
+            $creatorNotifications->notifyPaymentCreator($payment, PaymentCreatorStatusNotification::APPROVED);
+        }
+
+        $student = Student::with('User')->findOrFail($invoice->student_id);
+        $setupFailures = $firstEnrollment ? app(StudentAccountSetupDelivery::class)->send($student) : [];
+        $sms = new NotificationController();
+
+        try {
+            $admin = Administrator::with('user')->find($student->added_by);
+            if ($admin && $admin->user) {
+                $admin->user->notify(new StudentEnrolled($student, Auth::user()->name));
+            }
+
+            if ($student->user && method_exists($student->user, 'notify')) {
+                $student->user->notify(new StudentEnrollment($student));
+            }
+
             if ($invoice->invoice_amount_paid > 0) {
                 $sms->balanceSMS($student->id, 'Payment');
             }
-            Alert::toast($student->fname.' successifully enrolled', 'success');
-
-            $admin = Administrator::with('user')->find($student->added_by);
-
-
-            $superAdminName = $user->Administrator->fname . ' ' . $user->Administrator->sname;
-
-
-            if (!$superAdminName) {
-                throw new Exception("Super Admin not found.");
-            }
-
-            try {
-                if ($admin) {
-                    $admin->user->notify(new StudentEnrolled($student, $superAdminName));
-                }
-
-                if ($student->user && method_exists($student->user, 'notify')) {
-                    $student->user->notify(new StudentEnrollment($student));
-                }
-
-                $sms->balanceSMS($student->id, 'enrollment');
-            } catch (\Throwable $e) {
-                Log::error("Notification error for student {$student_id}: " . $e->getMessage());
-            }
-
             $sms->balanceSMS($student->id, 'enrollment');
-            if ($setupFailures) {
-                Alert::warning('Enrollment completed', 'Student login setup could not be sent by '.implode(' and ', $setupFailures).'. Check delivery settings and confirm the student received a link. If email is available, the student can also request a password reset from the sign-in page.')->persistent();
-            }
+        } catch (Throwable $exception) {
+            Log::error("Enrollment notification error for student {$student->id}: " . $exception->getMessage());
         }
 
-        $student = Student::with('User', 'Course', 'Enrollment', 'Invoice', 'Payment')->find($student_id);
+        $approvalMessage = $invoice->invoice_amount_paid > 0
+            ? $student->fname . ' successfully enrolled and the initial payment was approved.'
+            : $student->fname . ' successfully enrolled.';
+        Alert::toast($approvalMessage, 'success');
+        if ($setupFailures) {
+            Alert::toast(
+                'Enrollment completed, but student login setup could not be sent by ' . implode(' and ', $setupFailures)
+                    . '. Check delivery settings and confirm the student received a link.',
+                'warning'
+            );
+        }
 
-        return redirect()->route('students.show', ['student' => $student_id]);
+        return redirect()->route('invoices.show', $invoice);
     }
 
     /**
@@ -372,7 +516,12 @@ class InvoiceController extends Controller
     {
         $setting= Setting::with('District')->find(1);
         $invoice = Invoice::with('User', 'Course', 'Student')->findOrFail($id);
-        return view('invoices.viewinvoice', [ 'invoice' => $invoice ], compact('invoice', 'setting'));
+        $payments = Payment::with('PaymentMethod')
+            ->where('student_id', $invoice->student_id)
+            ->latest()
+            ->get();
+
+        return view('invoices.viewinvoice', compact('invoice', 'setting', 'payments'));
     }
 
     /**
@@ -387,6 +536,7 @@ class InvoiceController extends Controller
         $classrooms = Classroom::all();
         $fleets = Fleet::all();
         $invoice = Invoice::with(['user', 'course', 'student'])->findOrFail($id);
+        abort_unless($invoice->status === 'approved', 422, 'Only approved invoices can be edited.');
 
         return view('invoices.editinvoice', compact('invoice', 'courses', 'fleets', 'classrooms'));
     }
@@ -406,6 +556,7 @@ class InvoiceController extends Controller
                 ? Invoice::findOrFail($id)
                 : Invoice::where('invoice_number', $request->input('invoice_number'))->firstOrFail();
         }
+        abort_unless($invoice->status === 'approved', 422, 'Only approved invoices can be edited.');
         $request->merge(['invoice_id' => $invoice->id]);
 
         // Validation messages

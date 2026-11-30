@@ -50,9 +50,10 @@ Route::post('login', [AuthController::class, 'login'])->name('login.api'); // Lo
 Route::middleware(['auth:sanctum', 'permission:view invoices'])->group(function () {
     Route::get('invoicesHome', [HomeController::class, 'index']);
     Route::get('/invoices', [ApiInvoiceController::class, 'index']);
-    Route::get('/fetchInvoices', [InvoiceController::class, 'fetchInvoices']);
     Route::get('invoice-view/{id}', [ApiInvoiceController::class, 'show']);
 });
+Route::get('/fetchInvoices', [InvoiceController::class, 'fetchInvoices'])
+    ->middleware(['auth:sanctum', 'permission:view invoices|review invoices|approve invoices']);
 Route::get('/dashboardSummary', [ApiHomeController::class, 'dashboardSummary'])
     ->middleware(['auth:sanctum', 'permission:access management'])->name('dashboardSummary');
 

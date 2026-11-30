@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\Payment;
+use App\Notifications\PaymentCreatorStatusNotification;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -33,6 +36,7 @@ class FeePaymentPermissionsTest extends TestCase
         (require base_path('database/migrations/2026_11_11_120000_seed_access_permissions.php'))->up();
         (require base_path('database/migrations/2026_11_12_000200_seed_student_permissions.php'))->up();
         (require base_path('database/migrations/2026_11_12_001300_seed_fee_payment_permissions.php'))->up();
+        (require base_path('database/migrations/2026_12_01_000100_add_fee_payment_review_and_approval_permissions.php'))->up();
         Schema::create('users', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('student_id')->nullable();
@@ -54,6 +58,7 @@ class FeePaymentPermissionsTest extends TestCase
             $table->decimal('invoice_total');
             $table->decimal('invoice_amount_paid');
             $table->decimal('invoice_balance');
+            $table->string('status')->default('approved');
             $table->timestamps();
             $table->softDeletes();
         });
@@ -74,6 +79,7 @@ class FeePaymentPermissionsTest extends TestCase
         });
         (require base_path('database/migrations/2026_11_12_001200_add_payment_recorder.php'))->up();
         (require base_path('database/migrations/2026_11_12_001200_add_payment_recorder.php'))->up();
+        (require base_path('database/migrations/2026_11_30_000200_add_invoice_payment_workflow.php'))->up();
         Schema::create('enrollments', function (Blueprint $table) {
             $table->id();
             $table->string('student_id');
@@ -141,6 +147,57 @@ class FeePaymentPermissionsTest extends TestCase
             ->assertJsonPath('0.name', 'Cash');
     }
 
+    public function test_review_and_approval_permissions_are_separately_assignable_in_student_payments(): void
+    {
+        $role = Role::create(['name' => 'payment-role-editor', 'guard_name' => 'web']);
+        $role->givePermissionTo(Permission::findOrCreate('edit roles', 'web'));
+        Permission::findOrCreate('view students', 'web');
+        Permission::findOrCreate('Enroll students', 'web');
+        $this->authenticate($role);
+
+        $this->get(route('roles.edit', $role))
+            ->assertOk()
+            ->assertSee('Student payments')
+            ->assertSee('Review Payments')
+            ->assertSee('Approve Payments')
+            ->assertSee('View Students')
+            ->assertSee('Enroll Students')
+            ->assertSee('value="view students"', false)
+            ->assertSee('value="Enroll students"', false);
+
+        $this->put(route('roles.update', $role), [
+            'name' => $role->name,
+            'permissions' => ['review fee payments'],
+        ])->assertRedirect(route('roles.index'));
+
+        $this->assertTrue($role->fresh()->hasPermissionTo('review fee payments'));
+        $this->assertFalse($role->fresh()->hasPermissionTo('approve fee payments'));
+    }
+
+    public function test_payment_review_permissions_allow_reviewer_roles_to_read_student_payments(): void
+    {
+        $role = Role::create(['name' => 'payment-reviewer', 'guard_name' => 'web']);
+        $role->givePermissionTo(['review fee payments', 'view students', 'view all students']);
+        $this->authenticate($role);
+
+        $this->getJson('/students/'.self::STUDENT_ID)
+            ->assertOk()
+            ->assertJsonCount(3, 'student.payment');
+    }
+
+    public function test_new_payment_permissions_inherit_existing_invoice_action_grants(): void
+    {
+        $role = Role::create(['name' => 'legacy-payment-reviewer', 'guard_name' => 'web']);
+        $role->givePermissionTo(Permission::findOrCreate('review invoices', 'web'));
+        $role->givePermissionTo(Permission::findOrCreate('approve invoices', 'web'));
+
+        (require base_path('database/migrations/2026_12_01_000100_add_fee_payment_review_and_approval_permissions.php'))->up();
+        (require base_path('database/migrations/2026_12_01_000200_copy_legacy_fee_payment_role_grants.php'))->up();
+
+        $this->assertTrue($role->fresh()->hasPermissionTo('review fee payments'));
+        $this->assertTrue($role->fresh()->hasPermissionTo('approve fee payments'));
+    }
+
     public function test_payment_deletion_respects_owner_scope(): void
     {
         $role = Role::create(['name' => 'payment-deleter', 'guard_name' => 'web']);
@@ -181,13 +238,52 @@ class FeePaymentPermissionsTest extends TestCase
         $this->authenticate($role);
         $this->postJson('/add-payment', ['invoice_id' => 1, 'payment_method' => 1, 'paid_amount' => 61])->assertStatus(422);
         $this->postJson('/payments', ['invoice_id' => 1, 'payment_method' => 1, 'paid_amount' => 20])->assertOk();
-        $this->assertDatabaseHas('payments', ['student_id' => self::STUDENT_ID, 'amount_paid' => 20, 'recorded_by_user_id' => self::USER_ID]);
-        $this->assertDatabaseHas('invoices', ['id' => 1, 'invoice_amount_paid' => 60, 'invoice_balance' => 40]);
+        $this->assertDatabaseHas('payments', [
+            'student_id' => self::STUDENT_ID,
+            'amount_paid' => 20,
+            'recorded_by_user_id' => self::USER_ID,
+            'status' => 'reviewing',
+            'invoice_id' => 1,
+        ]);
+        $this->assertDatabaseHas('invoices', ['id' => 1, 'invoice_amount_paid' => 40, 'invoice_balance' => 60]);
 
-        DB::statement("CREATE TRIGGER fail_invoice_update BEFORE UPDATE ON invoices BEGIN SELECT RAISE(FAIL, 'test failure'); END");
+        DB::statement("CREATE TRIGGER fail_payment_insert BEFORE INSERT ON payments BEGIN SELECT RAISE(FAIL, 'test failure'); END");
         $this->postJson('/add-payment', ['invoice_id' => 1, 'payment_method' => 1, 'paid_amount' => 10])->assertStatus(500);
         $this->assertSame(4, DB::table('payments')->count());
-        $this->assertDatabaseHas('invoices', ['id' => 1, 'invoice_amount_paid' => 60, 'invoice_balance' => 40]);
+        $this->assertDatabaseHas('invoices', ['id' => 1, 'invoice_amount_paid' => 40, 'invoice_balance' => 60]);
+    }
+
+    public function test_payment_creator_is_notified_when_payment_is_reviewed_and_approved(): void
+    {
+        Notification::fake();
+        DB::table('users')->insert(['id' => self::OTHER_ID]);
+        $creator = User::findOrFail(self::OTHER_ID);
+        DB::table('payments')->where('id', 1)->update([
+            'recorded_by_user_id' => self::OTHER_ID,
+            'invoice_id' => 1,
+            'status' => 'reviewing',
+        ]);
+        $payment = Payment::findOrFail(1);
+
+        $reviewerRole = Role::create(['name' => 'payment-status-reviewer', 'guard_name' => 'web']);
+        $reviewerRole->givePermissionTo('review fee payments');
+        $this->authenticate($reviewerRole);
+        $this->patch(route('payments.review', $payment))
+            ->assertRedirect(route('invoices.show', $payment->invoice_id));
+
+        Notification::assertSentTo($creator, PaymentCreatorStatusNotification::class, function ($notification) use ($creator) {
+            return $notification->toDatabase($creator)['type'] === 'payment_status_reviewed';
+        });
+
+        $approverRole = Role::create(['name' => 'payment-status-approver', 'guard_name' => 'web']);
+        $approverRole->givePermissionTo('approve fee payments');
+        $this->authenticate($approverRole);
+        $this->patch(route('payments.approve', $payment))
+            ->assertRedirect(route('invoices.show', $payment->invoice_id));
+
+        Notification::assertSentTo($creator, PaymentCreatorStatusNotification::class, function ($notification) use ($creator) {
+            return $notification->toDatabase($creator)['type'] === 'payment_status_approved';
+        });
     }
 
     public function test_legacy_grants_are_migrated_without_expanding_admin_scope(): void

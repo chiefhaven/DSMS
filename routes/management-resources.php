@@ -16,10 +16,22 @@ use Illuminate\Support\Facades\Route;
 
 Route::resource('invoices', InvoiceController::class)
     ->middleware('auth');
+Route::patch('invoices/{invoice}/review', [InvoiceController::class, 'review'])
+    ->middleware(['auth', 'permission:review invoices'])
+    ->name('invoices.review');
+Route::patch('invoices/{invoice}/approve', [InvoiceController::class, 'approve'])
+    ->middleware(['auth', 'permission:approve invoices'])
+    ->name('invoices.approve');
 
 Route::resource('payments', PaymentController::class)
     ->only(['index', 'store', 'destroy'])
     ->middleware('auth');
+Route::patch('payments/{payment}/review', [PaymentController::class, 'review'])
+    ->middleware(['auth', 'permission:review fee payments'])
+    ->name('payments.review');
+Route::patch('payments/{payment}/approve', [PaymentController::class, 'approve'])
+    ->middleware(['auth', 'permission:approve fee payments'])
+    ->name('payments.approve');
 
 Route::resource('instructors', InstructorController::class)
     ->except('show')

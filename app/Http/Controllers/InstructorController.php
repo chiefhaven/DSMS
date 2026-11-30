@@ -218,7 +218,7 @@ class InstructorController extends Controller
                 return '<span class="text-uppercase">' . e($student->fname) . ' ' . e($middle) . '<b>' . e($student->sname) . '</b></span>';
             })
             ->addColumn('course_enrolled', function ($student) {
-                return $student->course->name ?? 'Not enrolled yet';
+                return $student->enrollment_status_label;
             })
             ->addColumn('fees', function ($student) {
                 return 'K' . number_format($student->invoice->invoice_total ?? 0);

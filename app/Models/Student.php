@@ -39,6 +39,20 @@ class Student extends Model
         return $this->status ? Str::title($this->status) : '-';
     }
 
+    public function getEnrollmentStatusLabelAttribute(): string
+    {
+        $invoiceStatus = $this->invoice?->status;
+
+        if ($invoiceStatus === 'pending_review') {
+            return 'Reviewing';
+        }
+        if ($invoiceStatus === 'reviewed') {
+            return 'Waiting Approval';
+        }
+
+        return $this->course_id === null ? 'Not enrolled yet' : 'Course enrolled';
+    }
+
     public function Account()
     {
        return $this->hasOne(Account::class);

@@ -14,7 +14,17 @@ class Invoice extends Model
 {
     use HasFactory, LogsActivity, SoftDeletes;
 
-    protected $casts = ['invoice_payment_due_date'=>'datetime', 'date_created'=>'datetime'];
+    protected $casts = [
+        'invoice_payment_due_date' => 'datetime',
+        'date_created' => 'datetime',
+        'reviewed_at' => 'datetime',
+        'approved_at' => 'datetime',
+    ];
+    protected $hidden = [
+        'payment_proof_path',
+        'reviewed_by_user_id',
+        'approved_by_user_id',
+    ];
 
     public function Student()
     {
@@ -29,6 +39,15 @@ class Invoice extends Model
     public function Course()
     {
        return $this->belongsTo(Course::class);
+    }
+
+    public function payableBalance(): float
+    {
+        $pendingTotal = Payment::where('invoice_id', $this->getKey())
+            ->whereIn('status', ['reviewing', 'reviewed'])
+            ->sum('amount_paid');
+
+        return max(0.0, (float) $this->invoice_balance - (float) $pendingTotal);
     }
 
     public function getActivitylogOptions(): LogOptions

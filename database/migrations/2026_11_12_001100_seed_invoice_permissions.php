@@ -14,7 +14,7 @@ return new class extends Migration
         $table = config('permission.table_names.model_has_permissions');
         $actions = [
             'view invoices' => ['access management', ['superAdmin', 'Super-Admin', 'admin', 'financeAdmin']],
-            'create invoices' => ['manage finance', ['superAdmin', 'Super-Admin', 'financeAdmin']],
+            'Enroll students' => ['manage finance', ['superAdmin', 'Super-Admin', 'financeAdmin']],
             'edit invoices' => ['manage system', ['superAdmin', 'Super-Admin']],
             'delete invoices' => ['manage system', ['superAdmin', 'Super-Admin']],
             'download invoices' => ['access management', ['superAdmin', 'Super-Admin', 'admin', 'financeAdmin']],

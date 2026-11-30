@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\Course;
 use App\Models\Student;
 use App\Notifications\Expense;
+use App\Notifications\PaymentCreatorStatusNotification;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
@@ -23,15 +24,18 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use App\Services\WorkflowCreatorNotificationService;
 
 class PaymentController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:access management')->except(['index', 'fetchPayments', 'store', 'destroy']);
+        $this->middleware('permission:access management')->except(['index', 'fetchPayments', 'store', 'destroy', 'review', 'approve']);
         $this->middleware('permission:view fee payments')->only(['index', 'fetchPayments']);
         $this->middleware('permission:record fee payments')->only('store');
         $this->middleware('permission:delete fee payments')->only('destroy');
+        $this->middleware('permission:review fee payments')->only('review');
+        $this->middleware('permission:approve fee payments')->only('approve');
     }
 
     /**
@@ -171,7 +175,9 @@ class PaymentController extends Controller
             'paid_amount'    => 'required|numeric|min:1',
             'transaction_number' => [
                 Rule::requiredIf(fn () => $request->payment_method != $cashId),
+                'string',
                 'min:1',
+                'max:255',
             ],
             'payment_proof'  => [
                 Rule::requiredIf(fn () => $request->payment_method != $cashId),
@@ -201,33 +207,47 @@ class PaymentController extends Controller
             ], 422);
         }
 
+        $isSuperAdmin = Auth::user()->hasRole('superAdmin');
         $uploadedPath = null;
         try {
-            [$payment, $studentId] = DB::transaction(function () use ($request, &$uploadedPath) {
+            $payment = DB::transaction(function () use ($request, &$uploadedPath, $isSuperAdmin) {
                 $invoice = Invoice::with('student')->whereKey($request->input('invoice_id'))->lockForUpdate()->firstOrFail();
                 abort_if(!$invoice->student, 404, 'Student not found for this invoice.');
-                abort_if($request->input('paid_amount') > $invoice->invoice_balance, 422, 'Payment amount cannot be more than the remaining balance.');
+                abort_unless($invoice->status === 'approved', 422, 'Payments can only be recorded for an approved invoice.');
+                $availableBalance = $invoice->payableBalance();
+                abort_if((float) $request->input('paid_amount') > $availableBalance, 422, 'Payment amount cannot exceed the remaining balance after pending payments.');
 
                 $payment = new Payment;
                 if ($request->hasFile('payment_proof')) {
+                    $directory = public_path('media/paymentProof');
+                    if (!File::isDirectory($directory) && !File::makeDirectory($directory, 0755, true)) {
+                        throw new \RuntimeException('Unable to create the payment proof directory.');
+                    }
                     $filename = Str::uuid() . '.' . $request->file('payment_proof')->extension();
-                    $request->file('payment_proof')->move(public_path('media/paymentProof'), $filename);
-                    $uploadedPath = public_path('media/paymentProof/' . $filename);
+                    $request->file('payment_proof')->move($directory, $filename);
+                    $uploadedPath = $directory . DIRECTORY_SEPARATOR . $filename;
                     $payment->payment_proof = $filename;
                 }
 
                 $payment->amount_paid = $request->input('paid_amount');
                 $payment->payment_method_id = $request->input('payment_method');
-                $payment->transaction_id = Str::random(14);
+                if ($request->filled('transaction_number')) {
+                    $payment->transaction_id = $request->input('transaction_number');
+                }
+                $payment->invoice_id = $invoice->getKey();
                 $payment->student_id = $invoice->student->id;
                 $payment->entered_by = Auth::user()->name;
                 $payment->recorded_by_user_id = Auth::id();
-                $invoice->invoice_amount_paid += $request->input('paid_amount');
-                $invoice->invoice_balance = $invoice->invoice_total - $invoice->invoice_amount_paid;
+                $payment->status = $isSuperAdmin ? 'approved' : 'reviewing';
                 $payment->save();
-                $invoice->save();
 
-                return [$payment, $invoice->student->id];
+                if ($isSuperAdmin) {
+                    $invoice->invoice_amount_paid += $payment->amount_paid;
+                    $invoice->invoice_balance = $invoice->invoice_total - $invoice->invoice_amount_paid;
+                    $invoice->save();
+                }
+
+                return $payment;
             });
         } catch (\Throwable $e) {
             if ($uploadedPath && File::exists($uploadedPath) && !File::delete($uploadedPath)) {
@@ -236,14 +256,88 @@ class PaymentController extends Controller
             throw $e;
         }
 
-        // Send SMS notification
-        $sms = new NotificationController;
-        $sms->balanceSMS($studentId, 'Payment');
+        if ($isSuperAdmin) {
+            try {
+                (new NotificationController())->balanceSMS($payment->student_id, 'Payment');
+            } catch (\Throwable $exception) {
+                Log::error("Payment notification error for student {$payment->student_id}: " . $exception->getMessage());
+            }
+        }
 
         return response()->json([
-            'message' => 'Payment added successfully.',
+            'message' => $isSuperAdmin ? 'Payment approved.' : 'Payment submitted for review.',
             'transaction_id' => $payment->transaction_id,
         ]);
+    }
+
+    public function review(Payment $payment)
+    {
+        DB::transaction(function () use ($payment) {
+            $invoiceId = Payment::whereKey($payment->getKey())->value('invoice_id');
+            abort_unless($invoiceId, 422, 'This payment is not linked to an invoice.');
+            $invoice = Invoice::whereKey($invoiceId)->lockForUpdate()->firstOrFail();
+            abort_unless($invoice->status === 'approved', 422, 'The invoice must be approved before its payments.');
+
+            $lockedPayment = Payment::whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedPayment->invoice_id === (int) $invoice->getKey(), 422, 'Payment invoice has changed.');
+            abort_unless($lockedPayment->status === 'reviewing', 422, 'Only payments awaiting review can be reviewed.');
+            $lockedPayment->status = 'reviewed';
+            $lockedPayment->save();
+        });
+
+        $payment->refresh();
+        app(WorkflowCreatorNotificationService::class)->notifyPaymentCreator(
+            $payment,
+            PaymentCreatorStatusNotification::REVIEWED
+        );
+
+        Alert::toast('Payment reviewed and ready for approval.', 'success');
+
+        return redirect()->route('invoices.show', $payment->invoice_id);
+    }
+
+    public function approve(Payment $payment)
+    {
+        $studentId = DB::transaction(function () use ($payment) {
+            $invoiceId = Payment::whereKey($payment->getKey())->value('invoice_id');
+            abort_unless($invoiceId, 422, 'This payment is not linked to an invoice.');
+            $invoice = Invoice::whereKey($invoiceId)->lockForUpdate()->firstOrFail();
+            abort_unless($invoice->status === 'approved', 422, 'The invoice must be approved before its payments.');
+
+            $lockedPayment = Payment::whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedPayment->invoice_id === (int) $invoice->getKey(), 422, 'Payment invoice has changed.');
+            abort_unless($lockedPayment->status === 'reviewed', 422, 'Only reviewed payments can be approved.');
+            abort_if(
+                (float) $lockedPayment->amount_paid > (float) $invoice->invoice_balance,
+                422,
+                'Payment amount exceeds the remaining invoice balance.'
+            );
+
+            $lockedPayment->status = 'approved';
+            $lockedPayment->save();
+
+            $invoice->invoice_amount_paid += $lockedPayment->amount_paid;
+            $invoice->invoice_balance = $invoice->invoice_total - $invoice->invoice_amount_paid;
+            $invoice->save();
+
+            return $invoice->student_id;
+        });
+
+        $payment->refresh();
+        app(WorkflowCreatorNotificationService::class)->notifyPaymentCreator(
+            $payment,
+            PaymentCreatorStatusNotification::APPROVED
+        );
+
+        try {
+            (new NotificationController())->balanceSMS($studentId, 'Payment');
+        } catch (\Throwable $exception) {
+            Log::error("Payment notification error for student {$studentId}: " . $exception->getMessage());
+        }
+
+        Alert::toast('Payment approved and invoice balance updated.', 'success');
+
+        return redirect()->route('invoices.show', $payment->invoice_id);
     }
 
     /**
@@ -290,7 +384,12 @@ class PaymentController extends Controller
     {
         $payment = DB::transaction(function () use ($id) {
             $payment = Payment::readableBy(Auth::user())->whereKey($id)->lockForUpdate()->firstOrFail();
-            if ($invoice = Invoice::where('student_id', $payment->student_id)->lockForUpdate()->first()) {
+            $invoiceId = $payment->getAttribute('invoice_id');
+            $invoiceQuery = $invoiceId
+                ? Invoice::whereKey($invoiceId)
+                : Invoice::where('student_id', $payment->student_id);
+            if (($payment->status ?? 'approved') === 'approved'
+                && ($invoice = $invoiceQuery->lockForUpdate()->first())) {
                 $invoice->invoice_balance += $payment->amount_paid;
                 $invoice->invoice_amount_paid -= $payment->amount_paid;
                 $invoice->save();

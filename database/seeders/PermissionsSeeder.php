@@ -26,7 +26,7 @@ class PermissionsSeeder extends Seeder
         Permission::create(['name' => 'edit students']);
         Permission::create(['name' => 'view students']);
         Permission::create(['name' => 'view student']);
-        Permission::create(['name' => 'create invoices']);
+        Permission::create(['name' => 'Enroll students']);
         Permission::create(['name' => 'edit invoices']);
         Permission::create(['name' => 'delete invoices']);
         Permission::create(['name' => 'create attendances']);

@@ -41,12 +41,17 @@
                             <div class="col-md-6 col-lg-4 mb-4">
                                 <div class="fw-semibold border-bottom pb-1 mb-2">{{ $group }}</div>
                                 @foreach ($names as $name)
+                                    @php($permissionLabel = match ($name) {
+                                        'review fee payments' => 'Review Payments',
+                                        'approve fee payments' => 'Approve Payments',
+                                        default => ucwords($name),
+                                    })
                                     <div class="form-check">
                                         <input class="form-check-input permission-box" type="checkbox"
                                                name="permissions[]" value="{{ $name }}"
                                                id="perm-{{ \Illuminate\Support\Str::slug($name) }}"
                                                @checked(in_array($name, $checked, true))>
-                                        <label class="form-check-label" for="perm-{{ \Illuminate\Support\Str::slug($name) }}">{{ $name }}</label>
+                                        <label class="form-check-label" for="perm-{{ \Illuminate\Support\Str::slug($name) }}">{{ $permissionLabel }}</label>
                                     </div>
                                 @endforeach
                             </div>
