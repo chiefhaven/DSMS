@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Api\HomeController as ApiHomeController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\InvoiceController;
@@ -45,6 +46,9 @@ use Nette\Schema\Expect;
 Route::post('/', [HomeController::class,'index'])->middleware(['auth', 'can:view-dashboard'])->name('dashboard.submit');
 Route::get('/summaryData', [HomeController::class,'summaryData'])->middleware(['auth', 'permission:access management'])->name('summaryData');
 Route::get('/instructorSummaryData', [HomeController::class,'instructorSummaryData'])->middleware(['auth'])->name('instructorSummaryData');
+Route::get('/dashboardSummary', [ApiHomeController::class, 'dashboardSummary'])
+    ->middleware(['auth', 'permission:access management'])
+    ->name('dashboard.summary.web');
 Route::get('/', [HomeController::class,'index'])->middleware(['auth', 'can:view-dashboard'])->name('dashboard.home');
 Route::get('/my-hrm', [InstructorController::class, 'myHrm'])->middleware('auth')->name('instructor.my-hrm');
 Route::post('/my-hrm/leave-requests', [LeaveRequestController::class, 'store'])->middleware('auth')->name('instructor.leave-requests.store');

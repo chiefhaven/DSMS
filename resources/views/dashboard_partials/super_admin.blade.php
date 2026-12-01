@@ -831,7 +831,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
 
                     const response = await axios.get(
-                        '/api/dashboardSummary',
+                        "{{ route('dashboard.summary.web') }}",
                         { params }
                     );
 
