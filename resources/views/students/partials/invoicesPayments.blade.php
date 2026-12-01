@@ -39,9 +39,9 @@
                                             @can('record fee payments')
                                             <button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#paymentModal">Add payment</button>
                                             @endcan
-                                            @can('download invoices')
+                                            @if($student->invoice->status === 'approved' && auth()->user()->can('download invoices'))
                                             <a class="dropdown-item" href="{{ url('/invoice-pdf', $student->invoice->id) }}">Print Invoice</a>
-                                            @endcan
+                                            @endif
                                             @can('delete invoices')
                                             <form method="POST" action="{{ url('/invoice-delete', $student->invoice->id) }}">
                                                 @csrf

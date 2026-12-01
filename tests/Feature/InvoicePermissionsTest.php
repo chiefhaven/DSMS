@@ -183,6 +183,26 @@ class InvoicePermissionsTest extends TestCase
         $this->deleteJson('/invoices/1')->assertNotFound();
     }
 
+    public function test_invoice_print_is_only_available_after_approval(): void
+    {
+        $role = Role::create(['name' => 'invoice-printer', 'guard_name' => 'web']);
+        $role->givePermissionTo(['view invoices', 'download invoices']);
+        $this->authenticate($role);
+
+        $invoice = Invoice::findOrFail(1);
+        $invoice->status = 'pending_review';
+        $invoice->save();
+
+        $actions = $this->getJson('/api/fetchInvoices')->assertOk()->json('data.0.actions');
+        $this->assertStringNotContainsString('Print Invoice', $actions);
+        $this->get('/invoice-pdf/1')->assertUnprocessable();
+
+        $invoice->status = 'approved';
+        $invoice->save();
+        $actions = $this->getJson('/api/fetchInvoices')->assertOk()->json('data.0.actions');
+        $this->assertStringContainsString('Print Invoice', $actions);
+    }
+
     public function test_invoice_review_and_approval_actions_open_invoice_details(): void
     {
         $invoice = Invoice::findOrFail(1);
@@ -354,7 +374,7 @@ class InvoicePermissionsTest extends TestCase
         $this->assertTrue(Hash::check('existing-password', $student->user->password));
     }
 
-    public function test_initial_payment_is_recorded_immediately_and_tracks_invoice_review_status(): void
+    public function test_initial_payment_is_not_applied_to_invoice_until_approved(): void
     {
         $this->prepareEnrollment();
         DB::table('courses')->where('id', 'course-1')->update(['price' => 100]);
@@ -387,6 +407,8 @@ class InvoicePermissionsTest extends TestCase
 
         $invoice = Invoice::firstOrFail();
         $this->assertSame('pending_review', $invoice->status);
+        $this->assertSame(0.0, (float) $invoice->invoice_amount_paid);
+        $this->assertSame(100.0, (float) $invoice->invoice_balance);
         $this->assertSame('Bank transfer', $invoice->invoice_payment_method);
         $this->assertNull($invoice->payment_proof_path);
         $this->assertDatabaseCount('payments', 1);
@@ -419,6 +441,8 @@ class InvoicePermissionsTest extends TestCase
             'status' => 'approved',
         ]);
         $this->assertSame('approved', $invoice->fresh()->status);
+        $this->assertSame(40.0, (float) $invoice->fresh()->invoice_amount_paid);
+        $this->assertSame(60.0, (float) $invoice->fresh()->invoice_balance);
     }
 
     public function test_initial_cash_payment_does_not_require_reference_or_proof(): void

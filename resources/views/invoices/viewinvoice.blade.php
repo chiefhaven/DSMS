@@ -49,7 +49,7 @@
     };
     $canReviewInvoice = $invoiceStatus === 'pending_review' && auth()->user()->can('review invoices');
     $canApproveInvoice = $invoiceStatus === 'reviewed' && auth()->user()->can('approve invoices');
-    $canPrintInvoice = auth()->user()->can('download invoices');
+    $canPrintInvoice = $invoiceStatus === 'approved' && auth()->user()->can('download invoices');
 @endphp
 
 <div class="bg-body-light">

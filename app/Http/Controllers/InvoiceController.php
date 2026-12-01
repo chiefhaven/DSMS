@@ -178,7 +178,7 @@ class InvoiceController extends Controller
                         . '<i class="fa fa-user-check"></i> Approve and enroll</a>';
                 }
 
-                if (auth()->user()->can('download invoices')) {
+                if (auth()->user()->can('download invoices') && $invoice->status === 'approved') {
                     $print = '<a class="dropdown-item" href="' . url('/invoice-pdf', $invoice->id) . '">
                         <i class="si si-printer me-1"></i> Print Invoice
                     </a>';
@@ -334,8 +334,8 @@ class InvoiceController extends Controller
                 $invoice->course_price = $coursePrice;
                 $invoice->invoice_total = $invoiceTotal;
                 $invoice->invoice_discount = $discount;
-                $invoice->invoice_amount_paid = $validated['paid_amount'];
-                $invoice->invoice_balance = havenUtils::invoiceBalance($validated['paid_amount'], $invoiceTotal);
+                $invoice->invoice_amount_paid = 0;
+                $invoice->invoice_balance = $invoiceTotal;
                 $invoice->invoice_payment_due_date = $validated['invoice_due_date'] ?? date('Y-m-d', strtotime('+15 days'));
                 $invoice->invoice_payment_method = $paymentMethod ? $paymentMethod->name : 'Cash';
                 $invoice->invoice_terms = '';
@@ -411,7 +411,10 @@ class InvoiceController extends Controller
             $creatorNotifications->notifyPaymentCreator($payment, PaymentCreatorStatusNotification::REVIEWED);
         }
 
-        $reviewMessage = (float) $invoice->invoice_amount_paid > 0
+        $hasInitialPayment = Payment::where('invoice_id', $invoice->getKey())
+            ->where('amount_paid', '>', 0)
+            ->exists();
+        $reviewMessage = $hasInitialPayment
             ? 'Invoice and initial payment reviewed and ready for approval.'
             : 'Invoice reviewed and ready for approval.';
 
@@ -435,25 +438,36 @@ class InvoiceController extends Controller
             );
             $student->save();
 
-            if ((float) $lockedInvoice->invoice_amount_paid > 0) {
-                $payment = Payment::where('invoice_id', $lockedInvoice->getKey())
-                    ->lockForUpdate()
-                    ->first();
+            $payments = Payment::where('invoice_id', $lockedInvoice->getKey())
+                ->lockForUpdate()
+                ->get();
 
-                if (!$payment) {
-                    $payment = new Payment();
-                    $payment->invoice_id = $lockedInvoice->getKey();
-                    $payment->amount_paid = $lockedInvoice->invoice_amount_paid;
-                    $payment->payment_method_id = 1;
-                    $payment->student_id = $student->getKey();
-                    $payment->entered_by = Auth::user()->name;
-                    $payment->recorded_by_user_id = Auth::id();
-                }
-
+            if ($payments->isEmpty() && (float) $lockedInvoice->invoice_amount_paid > 0) {
+                $payment = new Payment();
+                $payment->invoice_id = $lockedInvoice->getKey();
+                $payment->amount_paid = $lockedInvoice->invoice_amount_paid;
+                $payment->payment_method_id = 1;
+                $payment->student_id = $student->getKey();
+                $payment->entered_by = Auth::user()->name;
+                $payment->recorded_by_user_id = Auth::id();
                 $payment->status = 'approved';
                 $payment->save();
+            } else {
+                foreach ($payments as $payment) {
+                    if (in_array($payment->status, ['reviewing', 'reviewed'], true)) {
+                        $payment->status = 'approved';
+                        $payment->save();
+                    }
+                }
             }
 
+            $lockedInvoice->invoice_amount_paid = Payment::where('invoice_id', $lockedInvoice->getKey())
+                ->where('status', 'approved')
+                ->sum('amount_paid');
+            $lockedInvoice->invoice_balance = max(
+                0,
+                (float) $lockedInvoice->invoice_total - (float) $lockedInvoice->invoice_amount_paid
+            );
             $lockedInvoice->status = 'approved';
             $lockedInvoice->approved_by_user_id = Auth::id();
             $lockedInvoice->approved_at = now();
@@ -645,10 +659,12 @@ class InvoiceController extends Controller
 
     public function invoicePDF($id)
     {
+        $invoice = Invoice::with('User', 'Course', 'Student')->findOrFail($id);
+        abort_unless($invoice->status === 'approved', 422, 'Only approved invoices can be printed.');
+
         $setting= Setting::with('District')->find(1);
         $date = date('j F, Y');
         $setting = Setting::find(1);
-        $invoice = Invoice::with('User', 'Course', 'Student')->findOrFail($id);
 
         $qrCode = havenUtils::qrCode('https://www.dsms.darondrivingschool.com/e8704ed2-d90e-41ca-9143/'.$id);
 
