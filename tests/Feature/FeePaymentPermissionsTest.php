@@ -253,6 +253,24 @@ class FeePaymentPermissionsTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => 1, 'invoice_amount_paid' => 40, 'invoice_balance' => 60]);
     }
 
+    public function test_non_cash_payment_requires_proof_before_it_can_be_recorded(): void
+    {
+        DB::table('payment_methods')->insert(['id' => 2, 'name' => 'Bank transfer']);
+        $role = Role::create(['name' => 'non-cash-payment-recorder', 'guard_name' => 'web']);
+        $role->givePermissionTo('record fee payments');
+        $this->authenticate($role);
+
+        $this->postJson('/payments', [
+            'invoice_id' => 1,
+            'payment_method' => 2,
+            'paid_amount' => 20,
+            'transaction_number' => 'BANK-REF-001',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['payment_proof']);
+
+        $this->assertDatabaseCount('payments', 3);
+        $this->assertDatabaseHas('invoices', ['id' => 1, 'invoice_amount_paid' => 40, 'invoice_balance' => 60]);
+    }
+
     public function test_payment_creator_is_notified_when_payment_is_reviewed_and_approved(): void
     {
         Notification::fake();

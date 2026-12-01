@@ -110,12 +110,13 @@ class InvoicePermissionsTest extends TestCase
             $table->string('payment_method_id')->nullable();
             $table->string('transaction_id')->nullable();
             $table->string('entered_by')->nullable();
-            $table->string('payment_proof')->nullable();
+            $table->string('payment_proof');
             $table->string('recorded_by_user_id')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
         (require base_path('database/migrations/2026_11_30_000200_add_invoice_payment_workflow.php'))->up();
+        (require base_path('database/migrations/2026_12_01_000400_make_payment_proof_nullable.php'))->up();
         Schema::create('payment_methods', function (Blueprint $table) {
             $table->id();
             $table->string('name');
