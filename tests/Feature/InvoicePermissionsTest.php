@@ -270,6 +270,7 @@ class InvoicePermissionsTest extends TestCase
             strpos($reviewPage->getContent(), 'Payments and proofs'),
             strpos($reviewPage->getContent(), 'Review and send for approval')
         );
+        $this->assertSame(1, substr_count($reviewPage->getContent(), route('invoices.review', $invoice)));
 
         $this->patchJson(route('invoices.reject', $invoice), [])
             ->assertUnprocessable()
@@ -335,6 +336,7 @@ class InvoicePermissionsTest extends TestCase
             strpos($approvalPage->getContent(), 'Payments and proofs'),
             strpos($approvalPage->getContent(), 'Approve invoice and enroll student')
         );
+        $this->assertSame(1, substr_count($approvalPage->getContent(), route('invoices.approve', $invoice)));
         $this->patch(route('invoices.reject', $invoice), [
             'rejection_reason' => 'Please replace the payment proof.',
         ])->assertRedirect(route('invoices.show', $invoice));

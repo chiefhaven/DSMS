@@ -69,25 +69,8 @@
                     <h1 class="h3 fw-semibold mb-0">Invoice {{ $invoice->invoice_number }}</h1>
                     <span class="badge rounded-pill bg-{{ $statusClass }}">{{ $statusLabel }}</span>
                 </div>
-                @if($canPrintInvoice || $canReviewInvoice || $canApproveInvoice || $canRejectInvoice || $canResubmitInvoice)
+                @if($canPrintInvoice || $canResubmitInvoice)
                     <x-actions-dropdown class="flex-shrink-0">
-                        @if($canReviewInvoice)
-                            <form method="POST" action="{{ route('invoices.review', $invoice) }}">
-                                @csrf
-                                @method('PATCH')
-                                <button class="dropdown-item" type="submit">Review invoice</button>
-                            </form>
-                        @endif
-                        @if($canApproveInvoice)
-                            <form method="POST" action="{{ route('invoices.approve', $invoice) }}">
-                                @csrf
-                                @method('PATCH')
-                                <button class="dropdown-item" type="submit">Approve invoice</button>
-                            </form>
-                        @endif
-                        @if($canRejectInvoice)
-                            <button class="dropdown-item text-danger" type="button" data-bs-toggle="modal" data-bs-target="#invoiceRejectModal">Reject</button>
-                        @endif
                         @if($canResubmitInvoice)
                             <a class="dropdown-item" href="{{ route('invoices.edit', $invoice) }}">Correct and resubmit</a>
                         @endif
