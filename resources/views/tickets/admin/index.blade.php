@@ -4,8 +4,7 @@
     <div class="bg-body-light">
         <div class="content content-full">
             <h1 class="fs-3 fw-semibold my-2 my-sm-3">
-                <i class="fa fa-headset text-primary me-2" aria-hidden="true"></i>Student support tickets
-            </h1>
+                  Student support ticket
             <p class="fs-sm text-muted mb-0">Review, assign, and reply to student requests.</p>
         </div>
     </div>
