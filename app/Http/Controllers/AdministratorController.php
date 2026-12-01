@@ -116,11 +116,12 @@ class AdministratorController extends Controller
     public function create()
     {
         $district = District::get();
-        $roleNames = ['admin', 'financeAdmin'];
-        if (Auth::user()->can('manage system')) {
-            $roleNames[] = 'superAdmin';
+        $roleQuery = Role::where('guard_name', 'web');
+        $roleQuery->whereNotIn('name', ['student', 'instructor']);
+        if (!Auth::user()->can('manage system')) {
+            $roleQuery->whereNotIn('name', ['superAdmin', 'Super-Admin']);
         }
-        $role = Role::where('guard_name', 'web')->whereIn('name', $roleNames)->get();
+        $role = $roleQuery->orderBy('name')->get();
         return view('administrators.addadministrator', compact('district', 'role'));
     }
 
@@ -230,11 +231,12 @@ class AdministratorController extends Controller
     {
         $administrator = Administrator::with(['User', 'salaryGrade'])->findOrFail($id);
         $district = District::get();
-        $roleNames = ['admin', 'financeAdmin'];
-        if (Auth::user()->can('manage system')) {
-            $roleNames[] = 'superAdmin';
+        $roleQuery = Role::where('guard_name', 'web');
+        $roleQuery->whereNotIn('name', ['student', 'instructor']);
+        if (!Auth::user()->can('manage system')) {
+            $roleQuery->whereNotIn('name', ['superAdmin', 'Super-Admin']);
         }
-        $role = Role::where('guard_name', 'web')->whereIn('name', $roleNames)->get();
+        $role = $roleQuery->orderBy('name')->get();
         $genders = ['female' => 'Female', 'male' => 'Male', 'other' => 'Other'];
         $hrDepartments = Auth::user()->can('process payroll')
             ? \App\Models\HrDepartment::orderBy('name')->get()
@@ -298,7 +300,7 @@ class AdministratorController extends Controller
             'pension_applicable' => ['nullable', 'boolean'],
             'status' => ['nullable', Rule::in(['Active', 'Pending', 'Suspended', 'Contract ended'])],
             'district' => 'required',
-            'role' => 'nullable|in:admin,financeAdmin,superAdmin',
+            'role' => ['nullable', Rule::notIn(['student', 'instructor']), Rule::exists('roles', 'name')->where('guard_name', 'web')],
             'phone' => 'required',
             'bank_name' => ['nullable', 'string', Rule::in(array_keys($directory)), 'required_with:bank_branch,bank_account_name,bank_account_number,bank_account_type'],
             'bank_branch' => ['nullable', 'string', Rule::in($branchNames), 'required_with:bank_name,bank_account_name,bank_account_number,bank_account_type'],
@@ -313,14 +315,17 @@ class AdministratorController extends Controller
         if ($createAccount) {
             abort_unless($request->user()->can('manage administrator accounts'), 403);
             abort_unless($request->user()->can('assign administrator roles'), 403);
-            $this->validate($request, ['email' => 'required|email', 'role' => 'required|in:admin,financeAdmin,superAdmin']);
+            $this->validate($request, [
+                'email' => 'required|email',
+                'role' => ['required', Rule::notIn(['student', 'instructor']), Rule::exists('roles', 'name')->where('guard_name', 'web')],
+            ]);
         } elseif ($user && ($post['email'] !== $user->email || $request->filled('password'))) {
             abort_unless($request->user()->can('manage administrator accounts'), 403);
         }
         $changeRole = $roleName && (!$user || $user->getRoleNames()->all() !== [$roleName]);
         if ($changeRole) {
             abort_unless($request->user()->can('assign administrator roles'), 403);
-            if ($roleName === 'superAdmin') {
+            if (in_array($roleName, ['superAdmin', 'Super-Admin'], true)) {
                 abort_unless($request->user()->can('manage system'), 403);
             }
         }

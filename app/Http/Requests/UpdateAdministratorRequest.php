@@ -14,14 +14,14 @@ class UpdateAdministratorRequest extends FormRequest
     public function authorize()
     {
         $requestedRole = $this->input('role');
-        if ($requestedRole !== 'superAdmin') {
+        if (!in_array($requestedRole, ['superAdmin', 'Super-Admin'], true)) {
             return true;
         }
 
         $administrator = $this->route('administrator');
         $currentRoles = $administrator?->user?->getRoleNames()->all() ?? [];
 
-        return in_array('superAdmin', $currentRoles, true)
+        return count(array_intersect(['superAdmin', 'Super-Admin'], $currentRoles)) > 0
             || $this->user()?->can('manage system');
     }
 

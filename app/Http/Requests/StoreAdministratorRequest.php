@@ -14,7 +14,11 @@ class StoreAdministratorRequest extends FormRequest
      */
     public function authorize()
     {
-        return $this->input('role') !== 'superAdmin' || $this->user()?->can('manage system');
+        if (!in_array($this->input('role'), ['superAdmin', 'Super-Admin'], true)) {
+            return true;
+        }
+
+        return $this->user()?->can('manage system') ?? false;
     }
 
     /**
@@ -38,7 +42,7 @@ class StoreAdministratorRequest extends FormRequest
             'gender' => 'required',
             'date_of_birth' => 'required',
             'district' => 'required',
-            'role' => 'required|in:admin,financeAdmin,superAdmin',
+            'role' => ['required', Rule::notIn(['student', 'instructor']), Rule::exists('roles', 'name')->where('guard_name', 'web')],
             'phone' => 'required',
             'password' => 'required|min:8',
             'username' => 'required',

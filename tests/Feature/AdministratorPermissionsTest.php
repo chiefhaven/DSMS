@@ -191,23 +191,30 @@ class AdministratorPermissionsTest extends TestCase
         $this->assertEqualsCanonicalizing(['admin', 'instructor'], $this->target()->getRoleNames()->all());
     }
 
-    public function test_role_change_requires_explicit_permission_and_valid_supported_role(): void
+    public function test_role_change_requires_permission_and_accepts_only_assignable_roles(): void
     {
         $role = Role::create(['name' => 'administrator-role-editor', 'guard_name' => 'web']);
         $role->givePermissionTo(['edit administrators', 'assign administrator roles']);
         $this->authenticate($role);
         $this->get('/administrators/1/edit')->assertOk()
             ->assertSee('Keep current roles')
+            ->assertSee('value="financeAdmin"', false)
             ->assertDontSee('value="instructor"', false)
+            ->assertDontSee('value="student"', false)
             ->assertDontSee('value="superAdmin"', false);
         $this->put('/administrators/1', array_merge($this->profileData(), ['role' => '']))
             ->assertRedirect(route('administrators.index'));
         $this->assertEqualsCanonicalizing(['admin', 'instructor'], $this->target()->getRoleNames()->all());
+        $this->put('/administrators/1', array_merge($this->profileData(), ['role' => 'financeAdmin']))
+            ->assertRedirect(route('administrators.index'));
+        $this->assertSame(['financeAdmin'], $this->target()->getRoleNames()->all());
         $this->putJson('/administrators/1', array_merge($this->profileData(), ['role' => 'instructor']))
+            ->assertUnprocessable()->assertJsonValidationErrors('role');
+        $this->putJson('/administrators/1', array_merge($this->profileData(), ['role' => 'student']))
             ->assertUnprocessable()->assertJsonValidationErrors('role');
         $this->put('/administrators/1', array_merge($this->profileData(), ['role' => 'superAdmin']))
             ->assertForbidden();
-        $this->assertEqualsCanonicalizing(['admin', 'instructor'], $this->target()->getRoleNames()->all());
+        $this->assertSame(['financeAdmin'], $this->target()->getRoleNames()->all());
         $role->givePermissionTo('manage system');
         $this->authenticate($role);
         $this->get('/administrators/1/edit')->assertOk()->assertSee('value="superAdmin"', false);
@@ -277,6 +284,7 @@ class AdministratorPermissionsTest extends TestCase
             ->assertSee('CONTINENTAL DISCOUNT HOUSE LTD')
             ->assertSee('UMODZI PARK AGENCY')
             ->assertDontSee('value="instructor"', false)
+            ->assertDontSee('value="student"', false)
             ->assertDontSee('value="superAdmin"', false);
         $data = array_merge($this->profileData(), [
             'email' => 'new@example.test', 'username' => 'new-admin',
@@ -288,6 +296,8 @@ class AdministratorPermissionsTest extends TestCase
         $this->postJson('/administrators', array_merge($data, ['bank_branch' => self::OTHER_BRANCH_NAME]))
             ->assertUnprocessable()->assertJsonValidationErrors('bank_branch');
         $this->postJson('/administrators', array_merge($data, ['role' => 'student']))
+            ->assertUnprocessable()->assertJsonValidationErrors('role');
+        $this->postJson('/administrators', array_merge($data, ['role' => 'instructor']))
             ->assertUnprocessable()->assertJsonValidationErrors('role');
         $this->postJson('/administrators', array_merge($data, ['role' => 'superAdmin']))
             ->assertForbidden();
@@ -346,6 +356,21 @@ class AdministratorPermissionsTest extends TestCase
                 'model_type' => (new User())->getMorphClass(), 'model_id' => 'direct-manager',
             ]);
         }
+    }
+
+    public function test_add_form_lists_assignable_web_roles_excluding_student_and_instructor(): void
+    {
+        $role = Role::create(['name' => 'administrator-role-assigner', 'guard_name' => 'web']);
+        $role->givePermissionTo(['create administrators', 'assign administrator roles']);
+        $this->authenticate($role);
+
+        $this->get('/administrators/create')->assertOk()
+            ->assertSee('value="admin"', false)
+            ->assertSee('value="financeAdmin"', false)
+            ->assertDontSee('value="instructor"', false)
+            ->assertDontSee('value="student"', false)
+            ->assertDontSee('value="superAdmin"', false)
+            ->assertDontSee('value="Super-Admin"', false);
     }
 
     private function profileData(): array
