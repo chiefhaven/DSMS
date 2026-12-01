@@ -310,6 +310,10 @@ class StudentPermissionsTest extends TestCase
 
         $this->assertStringNotContainsString('Enroll', $actions['car']);
         $this->assertStringContainsString('Enroll', $actions['class']);
+        $this->assertMatchesRegularExpression(
+            '~<div class="dropdown-menu dropdown-menu-end">\s*<a class="dropdown-item" href="[^"]+">.*?Enroll\s*</a>~s',
+            $actions['class']
+        );
         $this->assertStringNotContainsString('Enroll', $actions['enrolled-action']);
     }
 

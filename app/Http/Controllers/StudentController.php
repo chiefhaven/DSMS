@@ -334,7 +334,7 @@ class StudentController extends Controller
                         <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" data-bs-toggle="dropdown"><i class="fa fa-angle-down me-1" aria-hidden="true"></i> Actions</button>
                         <div class="dropdown-menu dropdown-menu-end">
-                            ' . $invoiceAction . $view . $enroll . $edit . $delete . $paymentReminder . $changeStatus . $editTrn . '
+                            ' . $invoiceAction . $enroll . $view . $edit . $delete . $paymentReminder . $changeStatus . $editTrn . '
                         </div>
                         </div>
                     </div>
