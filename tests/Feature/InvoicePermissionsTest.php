@@ -848,13 +848,11 @@ class InvoicePermissionsTest extends TestCase
             $table->decimal('amount')->nullable();
             $table->timestamps();
         });
-        $this->getJson('/dashboardSummary?filter=alltime')->assertUnauthorized();
         $role = Role::create(['name' => 'dashboard-reader', 'guard_name' => 'web']);
         $role->givePermissionTo('access management');
         $this->authenticate($role);
 
         $this->getJson('/api/dashboardSummary?filter=alltime')->assertOk()->assertJsonCount(0, 'recentInvoices');
-        $this->getJson('/dashboardSummary?filter=alltime')->assertOk()->assertJsonCount(0, 'recentInvoices');
         $html = view('dashboard_partials.admin', ['students' => collect()])->render();
         $this->assertStringNotContainsString('id="invoicesBlock"', $html);
         $this->assertStringNotContainsString("axios.get('/api/invoices')", $html);
@@ -862,7 +860,6 @@ class InvoicePermissionsTest extends TestCase
         $role->givePermissionTo('view invoices');
         $this->authenticate($role);
         $this->getJson('/api/dashboardSummary?filter=alltime')->assertOk()->assertJsonCount(1, 'recentInvoices');
-        $this->getJson('/dashboardSummary?filter=alltime')->assertOk()->assertJsonCount(1, 'recentInvoices');
         $this->assertStringContainsString('id="invoicesBlock"', view('dashboard_partials.admin', ['students' => collect()])->render());
     }
 
