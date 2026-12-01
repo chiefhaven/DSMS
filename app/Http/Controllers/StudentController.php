@@ -108,19 +108,19 @@ class StudentController extends Controller
         }
 
         if ($invoice->status === 'pending_review' && auth()->user()->can('review invoices')) {
-            return '<a class="btn btn-sm btn-outline-primary rounded-pill px-3 text-nowrap" href="'
+            return '<a class="dropdown-item" href="'
                 . route('invoices.show', $invoice->getKey()) . '">Review</a>';
         }
 
         if ($invoice->status === 'reviewed' && auth()->user()->can('approve invoices')) {
-            return '<a class="btn btn-sm btn-outline-success rounded-pill px-3 text-nowrap" href="'
+            return '<a class="dropdown-item" href="'
                 . route('invoices.show', $invoice->getKey()) . '">Approve</a>';
         }
 
         if ($invoice->status === 'rejected'
             && (string) $invoice->user_id === (string) auth()->id()
             && auth()->user()->can('Enroll students')) {
-            return '<a class="btn btn-sm btn-outline-danger rounded-pill px-3 text-nowrap" href="'
+            return '<a class="dropdown-item" href="'
                 . route('invoices.edit', $invoice->getKey()) . '">Correct</a>';
         }
 
@@ -331,11 +331,10 @@ class StudentController extends Controller
 
                 return '
                     <div class="d-inline-flex align-items-center gap-2">
-                        ' . $invoiceAction . '
                         <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" data-bs-toggle="dropdown"><i class="fa fa-angle-down me-1" aria-hidden="true"></i> Actions</button>
                         <div class="dropdown-menu dropdown-menu-end">
-                            ' . $view . $enroll . $edit . $delete . $paymentReminder . $changeStatus . $editTrn . '
+                            ' . $invoiceAction . $view . $enroll . $edit . $delete . $paymentReminder . $changeStatus . $editTrn . '
                         </div>
                         </div>
                     </div>
@@ -507,11 +506,10 @@ class StudentController extends Controller
 
                 return '
                     <div class="d-inline-flex align-items-center gap-2">
-                        ' . $invoiceAction . '
                         <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" data-bs-toggle="dropdown"><i class="fa fa-angle-down me-1" aria-hidden="true"></i> Actions</button>
                         <div class="dropdown-menu dropdown-menu-end">
-                            ' . $view . $edit . $delete . $paymentReminder . $changeStatus . '
+                            ' . $invoiceAction . $view . $edit . $delete . $paymentReminder . $changeStatus . '
                         </div>
                         </div>
                     </div>

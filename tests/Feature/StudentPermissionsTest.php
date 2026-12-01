@@ -265,11 +265,15 @@ class StudentPermissionsTest extends TestCase
         $this->authenticate('financeAdmin');
 
         $rows = collect($this->getJson('/fetch-students')->assertOk()->json('data'))->keyBy('id');
-        $this->assertStringContainsString('>Review</a>', $rows['reviewing']['actions']);
-        $this->assertStringContainsString(route('invoices.show', 101), $rows['reviewing']['actions']);
+        $this->assertMatchesRegularExpression(
+            '~<div class="dropdown-menu dropdown-menu-end">\s*<a class="dropdown-item" href="' . preg_quote(route('invoices.show', 101), '~') . '">Review</a>~',
+            $rows['reviewing']['actions']
+        );
         $this->assertStringNotContainsString('>Approve</a>', $rows['reviewing']['actions']);
-        $this->assertStringContainsString('>Approve</a>', $rows['waiting-approval']['actions']);
-        $this->assertStringContainsString(route('invoices.show', 102), $rows['waiting-approval']['actions']);
+        $this->assertMatchesRegularExpression(
+            '~<div class="dropdown-menu dropdown-menu-end">\s*<a class="dropdown-item" href="' . preg_quote(route('invoices.show', 102), '~') . '">Approve</a>~',
+            $rows['waiting-approval']['actions']
+        );
         $this->assertStringNotContainsString('>Review</a>', $rows['waiting-approval']['actions']);
     }
 
