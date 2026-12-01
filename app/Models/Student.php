@@ -49,6 +49,9 @@ class Student extends Model
         if ($invoiceStatus === 'reviewed') {
             return 'Waiting Approval';
         }
+        if ($invoiceStatus === 'rejected') {
+            return 'Returned for corrections';
+        }
 
         return $this->course_id === null ? 'Not enrolled yet' : 'Course enrolled';
     }

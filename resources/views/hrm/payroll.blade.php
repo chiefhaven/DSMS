@@ -8,9 +8,11 @@
             <h2 class="fs-4 fw-semibold mb-0">Payroll</h2>
             @can('view payroll')
                 @can('process payroll')
-                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" @click="openAddPayroll">
-                        <i class="fa fa-plus me-1"></i> Add payroll
-                    </button>
+                    <x-actions-dropdown>
+                        <button type="button" class="dropdown-item" @click="openAddPayroll">
+                            <i class="fa fa-plus me-1"></i> Add payroll
+                        </button>
+                    </x-actions-dropdown>
                 @endcan
             @endcan
         </div>

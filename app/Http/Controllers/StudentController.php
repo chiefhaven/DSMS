@@ -117,6 +117,13 @@ class StudentController extends Controller
                 . route('invoices.show', $invoice->getKey()) . '">Approve</a>';
         }
 
+        if ($invoice->status === 'rejected'
+            && (string) $invoice->user_id === (string) auth()->id()
+            && auth()->user()->can('Enroll students')) {
+            return '<a class="btn btn-sm btn-outline-danger rounded-pill px-3 text-nowrap" href="'
+                . route('invoices.edit', $invoice->getKey()) . '">Correct</a>';
+        }
+
         return '';
     }
 

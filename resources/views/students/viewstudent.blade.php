@@ -214,54 +214,45 @@
 
     <div class="bg-body-light">
         <div class="content content-full">
-            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
             <div>
                 <a class="fs-sm text-muted" href="{{ url('/students') }}"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Back to students</a>
-                <h1 class="fs-4 fw-semibold mt-2 mb-1">{{$student->fname}} {{$student->mname}} {{$student->sname}}</h1>
-                <p class="text-muted mb-0">Student profile</p>
-            </div>
-            <div class="flex-shrink-0">
-                    <div class="dropdown d-inline-block">
-                        <button type="button" class="btn btn-sm btn-primary" id="student-actions-dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                            <i class="fa fa-angle-down me-1" aria-hidden="true"></i><span>Actions</span>
-                        </button>
-                        <div class="dropdown-menu dropdown-menu-end p-0">
-                            <div class="p-2">
-                            @can('edit students')
-                                <form method="GET" action="{{ route('students.edit', ['student' => $student->id]) }}">
-                                    {{ csrf_field() }}
-                                    <button class="dropdown-item nav-main-link" type="submit">
-                                        <i class="nav-main-link-icon  fas fa-pencil"></i>Edit profile
-                                    </button>
-                                </form>
-                            @endcan
-                            @if (isset($student->invoice))
-                                @can('record fee payments')
-                                <button type="button" class="dropdown-item nav-main-link" data-bs-toggle="modal" data-bs-target="#paymentModal">
-                                    <i class="nav-main-link-icon  fas fa-file-invoice"></i>Add payment
+                <div class="d-flex align-items-center gap-2">
+                    <h1 class="fs-4 fw-semibold mt-2 mb-1 flex-grow-1">{{$student->fname}} {{$student->mname}} {{$student->sname}}</h1>
+                    <x-actions-dropdown class="flex-shrink-0">
+                        @can('edit students')
+                            <form method="GET" action="{{ route('students.edit', ['student' => $student->id]) }}">
+                                {{ csrf_field() }}
+                                <button class="dropdown-item nav-main-link" type="submit">
+                                    <i class="nav-main-link-icon  fas fa-pencil"></i>Edit profile
                                 </button>
-                                @endcan
-                            @else
-                                @can('Enroll students')
-                                    <a class="dropdown-item nav-main-link" href="{{ url('/addinvoice', $student->id) }}">
-                                        <i class="nav-main-link-icon fas fa-plus-circle"></i>Enroll
-                                    </a>
-                                @endcan
-                            @endif
-                            @can('change student status')
-                            <button class="dropdown-item nav-main-link" data-bs-toggle="modal" data-bs-target="#change-status">
-                                <i class="nav-main-link-icon  fas fa-toggle-on"></i>Change status
+                            </form>
+                        @endcan
+                        @if (isset($student->invoice))
+                            @can('record fee payments')
+                            <button type="button" class="dropdown-item nav-main-link" data-bs-toggle="modal" data-bs-target="#paymentModal">
+                                <i class="nav-main-link-icon  fas fa-file-invoice"></i>Add payment
                             </button>
                             @endcan
-                            @if ($canManageStudentTrn)
-                            <button type="button" id="editStudentTrnAction" class="dropdown-item nav-main-link" data-bs-toggle="modal" data-bs-target="#editStudentTrnModal">
-                                <i class="nav-main-link-icon fas fa-id-card"></i>{{ $studentTrnAction }}
-                            </button>
-                            @endif
-                            </div>
-                        </div>
-                    </div>
-            </div>
+                        @else
+                            @can('Enroll students')
+                                <a class="dropdown-item nav-main-link" href="{{ url('/addinvoice', $student->id) }}">
+                                    <i class="nav-main-link-icon fas fa-plus-circle"></i>Enroll
+                                </a>
+                            @endcan
+                        @endif
+                        @can('change student status')
+                        <button class="dropdown-item nav-main-link" data-bs-toggle="modal" data-bs-target="#change-status">
+                            <i class="nav-main-link-icon  fas fa-toggle-on"></i>Change status
+                        </button>
+                        @endcan
+                        @if ($canManageStudentTrn)
+                        <button type="button" id="editStudentTrnAction" class="dropdown-item nav-main-link" data-bs-toggle="modal" data-bs-target="#editStudentTrnModal">
+                            <i class="nav-main-link-icon fas fa-id-card"></i>{{ $studentTrnAction }}
+                        </button>
+                        @endif
+                    </x-actions-dropdown>
+                </div>
+                <p class="text-muted mb-0">Student profile</p>
             </div>
         </div>
     </div>
@@ -433,17 +424,19 @@
                                 <div class="table-responsive">
                                     <table class="table table-borderless">
                                         <tbody>
-                                            @canany(['record fee payments', 'review invoices', 'approve invoices'])
+                                            @canany(['record fee payments', 'review invoices', 'approve invoices', 'Enroll students'])
                                             <tr>
                                                 <th width="40%" class="text-muted">Enrollment Date</th>
                                                 <td>
                                                     @if(isset($student->invoice) && $student->invoice->status !== 'approved')
                                                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                                                            <span class="badge bg-warning text-dark">{{ $student->enrollment_status_label }}</span>
+                                                            <span class="badge {{ $student->invoice->status === 'rejected' ? 'bg-danger' : 'bg-warning text-dark' }}">{{ $student->enrollment_status_label }}</span>
                                                             @if($student->invoice->status === 'pending_review' && auth()->user()->can('review invoices'))
                                                                 <a href="{{ route('invoices.show', $student->invoice) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">Review</a>
                                                             @elseif($student->invoice->status === 'reviewed' && auth()->user()->can('approve invoices'))
                                                                 <a href="{{ route('invoices.show', $student->invoice) }}" class="btn btn-sm btn-outline-success rounded-pill px-3">Approve</a>
+                                                            @elseif($student->invoice->status === 'rejected' && (string) $student->invoice->user_id === (string) auth()->id() && auth()->user()->can('Enroll students'))
+                                                                <a href="{{ route('invoices.edit', $student->invoice) }}" class="btn btn-sm btn-outline-danger rounded-pill px-3">Correct and resubmit</a>
                                                             @endif
                                                         </div>
                                                     @elseif(isset($student->invoice->created_at))
@@ -463,7 +456,7 @@
                                                 <th class="text-muted">Course</th>
                                                 <td>
                                                     @if(isset($student->invoice) && $student->invoice->status !== 'approved')
-                                                        <span class="badge bg-warning text-dark">{{ $student->enrollment_status_label }}</span>
+                                                        <span class="badge {{ $student->invoice->status === 'rejected' ? 'bg-danger' : 'bg-warning text-dark' }}">{{ $student->enrollment_status_label }}</span>
                                                     @elseif(isset($student->invoice) && isset($student->course))
                                                         <div class="d-flex align-items-center">
                                                             <div>

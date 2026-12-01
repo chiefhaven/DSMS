@@ -4,49 +4,32 @@
     <!-- Hero -->
     <div class="bg-body-light">
         <div class="content content-full">
-            <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
+            <div class="d-flex align-items-center gap-2">
                 <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Students</h1>
-                <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-
-                    @if(Session::has('message'))
-                        <div class="alert alert-info">
-                            {{ Session::get('message') }}
-                        </div>
-                    @endif
-
+                @if(Session::has('message'))
+                    <div class="alert alert-info mb-0">
+                        {{ Session::get('message') }}
+                    </div>
+                @endif
                     @canany(['create students', 'generate student reports', 'approve student TRN'])
-                        <div class="dropdown d-inline-block">
-                            <button type="button"
-                                    class="btn btn-primary rounded-pill px-4"
-                                    id="page-header-user-dropdown"
-                                    data-bs-toggle="dropdown"
-                                    aria-haspopup="true"
-                                    aria-expanded="false">
-                                <i class="fa fa-angle-down me-1" aria-hidden="true"></i>
-                                <span>Actions</span>
+                        <x-actions-dropdown>
+                            @can('create students')
+                                <a href="{{ route('students.create') }}" class="dropdown-item">
+                                    <i class="fa fa-fw fa-user-plus me-1"></i> Add student
+                                </a>
+                            @endcan
+                            @can('generate student reports')
+                            <button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#download-student-report">
+                                <i class="fa fa-download me-1"></i> Students report
                             </button>
-                            <div class="dropdown-menu dropdown-menu-end p-0">
-                                <div class="p-2">
-                                    @can('create students')
-                                        <a href="{{ route('students.create') }}" class="dropdown-item">
-                                            <i class="fa fa-fw fa-user-plus me-1"></i> Add student
-                                        </a>
-                                    @endcan
-                                    @can('generate student reports')
-                                    <button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#download-student-report">
-                                        <i class="fa fa-download me-1"></i> Students report
-                                    </button>
-                                    @endcan
-                                    @can('approve student TRN')
-                                        <a href="{{ route('students.trn-approvals.index') }}" class="dropdown-item">
-                                            <i class="fa fa-id-card me-1"></i> TRN approvals
-                                        </a>
-                                    @endcan
-                                </div>
-                            </div>
-                        </div>
+                            @endcan
+                            @can('approve student TRN')
+                                <a href="{{ route('students.trn-approvals.index') }}" class="dropdown-item">
+                                    <i class="fa fa-id-card me-1"></i> TRN approvals
+                                </a>
+                            @endcan
+                        </x-actions-dropdown>
                     @endcanany
-                </nav>
             </div>
         </div>
     </div>

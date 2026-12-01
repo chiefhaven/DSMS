@@ -6,22 +6,21 @@
     <div class="content content-full">
       <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
         <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Expenses</h1>
-        <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-
+        <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-2 ms-auto">
             @if(Session::has('message'))
-            <div class="alert alert-info">
+            <div class="alert alert-info mb-0">
               {{Session::get('message')}}
             </div>
           @endif
 
           @can('create expenses')
-            <div class="">
-                <a class="btn btn-primary rounded-pill px-4" href="{{ route('expenses.create') }}" data-bs-target="#modal-block-vcenter">
-                    <i class="fa fa-file-invoice-dollar"></i>&nbsp; Add expense
+            <x-actions-dropdown class="align-self-end align-self-sm-center">
+                <a class="dropdown-item" href="{{ route('expenses.create') }}">
+                    <i class="fa fa-file-invoice-dollar me-1"></i> Add expense
                 </a>
-            </div>
-            @endcan
-        </nav>
+            </x-actions-dropdown>
+          @endcan
+        </div>
       </div>
     </div>
   </div>

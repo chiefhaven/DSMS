@@ -22,6 +22,8 @@
                                     <a href="{{ route('invoices.show', $student->invoice) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">Review</a>
                                 @elseif($student->invoice->status === 'reviewed' && auth()->user()->can('approve invoices'))
                                     <a href="{{ route('invoices.show', $student->invoice) }}" class="btn btn-sm btn-outline-success rounded-pill px-3">Approve</a>
+                                @elseif($student->invoice->status === 'rejected' && (string) $student->invoice->user_id === (string) auth()->id() && auth()->user()->can('Enroll students'))
+                                    <a href="{{ route('invoices.edit', $student->invoice) }}" class="btn btn-sm btn-outline-danger rounded-pill px-3">Correct</a>
                                 @endif
                                 <div class="dropdown d-inline-block">
                                     <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
@@ -30,12 +32,15 @@
                                     <div class="dropdown-menu dropdown-menu-end p-0">
                                         <div class="p-2">
                                             <a class="dropdown-item" href="{{ url('/view-invoice', $student->invoice->id) }}">View</a>
-                                            @can('edit invoices')
+                                            @if(($student->invoice->status === 'approved' && auth()->user()->can('edit invoices'))
+                                                || ($student->invoice->status === 'rejected'
+                                                    && (string) $student->invoice->user_id === (string) auth()->id()
+                                                    && auth()->user()->can('Enroll students')))
                                             <form method="get" action="{{ url('/edit-invoice', $student->invoice->id) }}">
                                                 @csrf
                                                 <button class="dropdown-item" type="submit">Edit</button>
                                             </form>
-                                            @endcan
+                                            @endif
                                             @can('record fee payments')
                                             <button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#paymentModal">Add payment</button>
                                             @endcan
@@ -62,7 +67,7 @@
                         </td>
                         <td class="font-w600">{{ $student->invoice->date_created->format('j F, Y') }}</td>
                         <td class="font-w600">{{ $student->invoice->invoice_number }}</td>
-                        <td><span class="badge {{ $student->invoice->status === 'approved' ? 'bg-success' : 'bg-warning text-dark' }}">{{ $student->enrollment_status_label }}</span></td>
+                        <td><span class="badge {{ $student->invoice->status === 'approved' ? 'bg-success' : ($student->invoice->status === 'rejected' ? 'bg-danger' : 'bg-warning text-dark') }}">{{ $student->enrollment_status_label }}</span></td>
                         <td>K{{ number_format($student->invoice->invoice_total) }}</td>
                         <td>K{{ number_format($student->invoice->invoice_balance) }}</td>
                         <td>{{ $student->invoice->invoice_payment_due_date->format('j F, Y') }}</td>

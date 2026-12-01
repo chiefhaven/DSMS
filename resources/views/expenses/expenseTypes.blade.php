@@ -6,27 +6,23 @@
   <div class="content content-full">
     <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
       <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Expense types</h1>
-      <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-
-        @if(Session::has('message'))
-        <div class="alert alert-info">
+      @if(Session::has('message'))
+        <div class="alert alert-info ms-auto mb-0">
           {{ Session::get('message') }}
         </div>
-        @endif
+      @endif
 
-        @can('create expense types')
-        <div>
+      @can('create expense types')
+        <x-actions-dropdown>
           <button
             type="button"
-            class="btn btn-primary rounded-pill px-4"
+            class="dropdown-item"
             onclick="window.expenseTypeApp.openCreateModal()"
           >
-            <i class="fa fa-file-plus me-3"></i> Add expense type
+            <i class="fa fa-file-plus me-2"></i> Add expense type
           </button>
-        </div>
-        @endcan
-
-      </nav>
+        </x-actions-dropdown>
+      @endcan
     </div>
   </div>
 </div>

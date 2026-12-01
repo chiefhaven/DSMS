@@ -5,15 +5,15 @@
         <div class="content content-full">
             <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
                 <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Administrators</h1>
-                <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-                    @can('create administrators')
-                    @can('assign administrator roles')
-                    <a href="{{ route('administrators.create') }}" class="btn btn-primary">
+                @can('create administrators')
+                @can('assign administrator roles')
+                <x-actions-dropdown>
+                    <a href="{{ route('administrators.create') }}" class="dropdown-item">
                         <i class="fa fa-fw fa-user-plus me-1"></i> Add Administrator
                     </a>
-                    @endcan
-                    @endcan
-                </nav>
+                </x-actions-dropdown>
+                @endcan
+                @endcan
             </div>
         </div>
     </div>

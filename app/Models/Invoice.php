@@ -19,11 +19,13 @@ class Invoice extends Model
         'date_created' => 'datetime',
         'reviewed_at' => 'datetime',
         'approved_at' => 'datetime',
+        'rejected_at' => 'datetime',
     ];
     protected $hidden = [
         'payment_proof_path',
         'reviewed_by_user_id',
         'approved_by_user_id',
+        'rejected_by_user_id',
     ];
 
     public function Student()

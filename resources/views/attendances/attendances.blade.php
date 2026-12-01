@@ -8,13 +8,16 @@
                 <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Attendances</h1>
 
                 @if ($instructor && auth()->user()->can('download attendance reports'))
-                    <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-                        @include('attendances.partials.reportSummary')
-                    </nav>
+                    <x-actions-dropdown class="flex-shrink-0">
+                        @include('attendances.partials.reportSummary', ['renderModal' => false])
+                    </x-actions-dropdown>
                 @endif
             </div>
         </div>
     </div>
+    @if ($instructor && auth()->user()->can('download attendance reports'))
+        @include('attendances.partials.reportSummary', ['renderControl' => false])
+    @endif
 
     <div class="content content-full" id="attendances">
         @if ($errors->any())

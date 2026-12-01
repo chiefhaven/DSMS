@@ -6,32 +6,21 @@
   <div class="content content-full">
     <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
       <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Edit Expense</h1>
-      <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-        @if(Session::has('message'))
-          <div class="alert alert-info">{{ Session::get('message') }}</div>
-        @endif
-        <ol class="breadcrumb">
-            <div class="dropdown d-inline-block">
-                <button type="button" class="btn btn-primary rounded-pill px-4" id="page-header-user-dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                    <i class="fa fa-angle-down me-1" aria-hidden="true"></i><span>Actions</span>
-                </button>
-                <div class="dropdown-menu dropdown-menu-end p-0">
-                    <div class="p-2">
-                        @can('view expenses')
-                            <a href="{{ route('expenses.index') }}" class="dropdown-item nav-main-link">
-                                <i class="nav-main-link-icon  fas fa-file-invoice"></i>All Expenses
-                            </a>
-                        @endcan
-                        @can('review expenses')
-                            <a href="/review-expense/{{ $expense->id }}" class="dropdown-item nav-main-link">
-                                <i class="nav-main-link-icon  fas fa-magnifying-glass"></i>Review Expense
-                            </a>
-                        @endcan
-                    </div>
-                </div>
-            </div>
-        </ol>
-      </nav>
+      @if(Session::has('message'))
+        <div class="alert alert-info ms-auto">{{ Session::get('message') }}</div>
+      @endif
+      <x-actions-dropdown class="flex-shrink-0">
+          @can('view expenses')
+              <a href="{{ route('expenses.index') }}" class="dropdown-item">
+                  <i class="fas fa-file-invoice me-2"></i>All Expenses
+              </a>
+          @endcan
+          @can('review expenses')
+              <a href="{{ route('reviewExpense', $expense->id) }}" class="dropdown-item">
+                  <i class="fas fa-magnifying-glass me-2"></i>Review Expense
+              </a>
+          @endcan
+      </x-actions-dropdown>
     </div>
   </div>
 </div>

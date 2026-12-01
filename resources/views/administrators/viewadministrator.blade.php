@@ -39,12 +39,9 @@
                     <h1 class="fs-3 fw-semibold my-2">{{ $administrator->fname }} {{ $administrator->sname }}</h1>
                 </div>
                 @can('edit administrators')
-                <div class="dropdown">
-                    <button class="btn btn-primary rounded-pill px-4 dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions</button>
-                    <div class="dropdown-menu dropdown-menu-end">
-                        <a class="dropdown-item" href="{{ route('administrators.edit', $administrator->id) }}"><i class="fa fa-edit me-2"></i>Edit Profile</a>
-                    </div>
-                </div>
+                <x-actions-dropdown>
+                    <a class="dropdown-item" href="{{ route('administrators.edit', $administrator->id) }}"><i class="fa fa-edit me-2"></i>Edit Profile</a>
+                </x-actions-dropdown>
                 @endcan
             </div>
         </div>

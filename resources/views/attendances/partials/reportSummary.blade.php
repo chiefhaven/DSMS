@@ -1,4 +1,5 @@
 @can('download attendance reports')
+@if($renderControl ?? true)
 <form @submit.prevent>
     Report &nbsp;
     <select v-model="period" class="btn btn-light" id="period" name="period" @change="handlePeriodChange">
@@ -15,7 +16,9 @@
         <option value="custom">Custom Date</option> <!-- Custom date option -->
     </select>
 </form>
+@endif
 
+@if($renderModal ?? true)
 <!-- Bootstrap Modal for Custom Date Selection -->
 <div class="modal fade" id="customDateModal" tabindex="-1" aria-labelledby="customDateModalLabel" aria-hidden="true">
     <div class="modal-dialog">
@@ -39,4 +42,5 @@
         </div>
     </div>
 </div>
+@endif
 @endcan

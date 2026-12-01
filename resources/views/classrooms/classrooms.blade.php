@@ -7,15 +7,13 @@
     <div class="content content-full">
       <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
         <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Classes</h1>
-        <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-          <ol class="breadcrumb">
-            @can('create classrooms')
-            <a href="#" class="btn btn-primary" @click.prevent="openAddclassroomModal('null')">
-                <i class="fa fa-fw fa-plus mr-1"></i> Add class
-            </a>
-            @endcan
-          </ol>
-        </nav>
+        @can('create classrooms')
+          <x-actions-dropdown>
+            <button type="button" class="dropdown-item" @click="openAddclassroomModal('null')">
+              <i class="fa fa-fw fa-plus me-1"></i> Add class
+            </button>
+          </x-actions-dropdown>
+        @endcan
       </div>
     </div>
   </div>

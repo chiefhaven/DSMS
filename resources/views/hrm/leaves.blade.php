@@ -162,11 +162,13 @@
 
                 <div class="tab-pane fade" id="leave-type-panel" role="tabpanel" aria-labelledby="leave-type-tab">
                     <div class="py-2">
-                        <div class="card-header bg-body-light d-flex justify-content-between align-items-center">
+                        <div class="card-header bg-body-light d-flex flex-wrap gap-2 justify-content-between align-items-center">
                             <h3 class="fs-6 fw-semibold mb-0"></h3>
-                            <button type="button" class="btn btn-sm btn-primary" id="add-leave-type-btn" @unless($tablesReady) disabled @endunless>
-                                <i class="fa fa-plus me-1"></i> Add leave type
-                            </button>
+                            <x-actions-dropdown>
+                                <button type="button" class="dropdown-item" id="add-leave-type-btn" @unless($tablesReady) disabled @endunless>
+                                    <i class="fa fa-plus me-1"></i> Add leave type
+                                </button>
+                            </x-actions-dropdown>
                         </div>
                         <div class="card-body p-0"> 
                             @if($leaveTypes->isEmpty())

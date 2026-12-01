@@ -4,16 +4,12 @@
     <div id="instructor">
     <div class="bg-body-light">
         <div class="content content-full">
-            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
-                <div>
-                    <a href="{{ route('instructors.index') }}" class="fs-sm text-muted"><i class="fa fa-arrow-left me-1"></i> Instructors</a>
-                    <h1 class="fs-4 fw-semibold mt-2 mb-1">{{ $instructor->fname }} {{ $instructor->sname }}</h1>
-                    <p class="text-muted fs-sm mb-0">Instructor profile</p>
-                </div>
-                @canany(['edit instructors', 'delete instructors', 'send announcements'])
-                <div class="dropdown">
-                    <button class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions</button>
-                    <div class="dropdown-menu dropdown-menu-end">
+            <div>
+                <a href="{{ route('instructors.index') }}" class="fs-sm text-muted"><i class="fa fa-arrow-left me-1"></i> Instructors</a>
+                <div class="d-flex align-items-center gap-2">
+                    <h1 class="fs-4 fw-semibold mt-2 mb-1 flex-grow-1">{{ $instructor->fname }} {{ $instructor->sname }}</h1>
+                    @canany(['edit instructors', 'delete instructors', 'send announcements'])
+                    <x-actions-dropdown class="flex-shrink-0">
                         @can('edit instructors')
                         <a class="dropdown-item" href="{{ route('instructors.edit', $instructor->id) }}"><i class="fa fa-edit me-2"></i>Edit Profile</a>
                         @endcan
@@ -30,9 +26,10 @@
                             <button class="dropdown-item text-danger" type="submit"><i class="fa fa-trash me-2"></i>Delete</button>
                         </form>
                         @endcan
-                    </div>
+                    </x-actions-dropdown>
+                    @endcanany
                 </div>
-                @endcanany
+                <p class="text-muted fs-sm mb-0">Instructor profile</p>
             </div>
         </div>
     </div>

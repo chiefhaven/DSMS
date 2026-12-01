@@ -4,9 +4,11 @@
         <div class="block-header block-header-default d-flex flex-wrap gap-2 align-items-center justify-content-between">
             <h3 class="block-title">Salary Grades</h3>
             @can('manage salary grades')
-                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" @click="openAddSalaryGrade">
-                    <i class="fa fa-plus me-1"></i> Add salary grade
-                </button>
+                <x-actions-dropdown>
+                    <button type="button" class="dropdown-item" @click="openAddSalaryGrade">
+                        <i class="fa fa-plus me-1"></i> Add salary grade
+                    </button>
+                </x-actions-dropdown>
             @endcan
         </div>
         <div class="block-content block-content-full">

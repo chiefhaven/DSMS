@@ -22,6 +22,9 @@ Route::patch('invoices/{invoice}/review', [InvoiceController::class, 'review'])
 Route::patch('invoices/{invoice}/approve', [InvoiceController::class, 'approve'])
     ->middleware(['auth', 'permission:approve invoices'])
     ->name('invoices.approve');
+Route::patch('invoices/{invoice}/reject', [InvoiceController::class, 'reject'])
+    ->middleware(['auth', 'permission:review invoices|approve invoices'])
+    ->name('invoices.reject');
 
 Route::resource('payments', PaymentController::class)
     ->only(['index', 'store', 'destroy'])

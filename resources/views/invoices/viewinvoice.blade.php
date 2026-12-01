@@ -39,71 +39,81 @@
         'pending_review' => 'warning text-dark',
         'reviewed' => 'info text-dark',
         'approved' => 'success',
+        'rejected' => 'danger',
         default => 'secondary',
     };
     $statusLabel = match ($invoiceStatus) {
         'pending_review' => 'Pending review',
         'reviewed' => 'Waiting approval',
         'approved' => 'Approved',
+        'rejected' => 'Returned for corrections',
         default => str_replace('_', ' ', ucfirst($invoiceStatus)),
     };
     $canReviewInvoice = $invoiceStatus === 'pending_review' && auth()->user()->can('review invoices');
     $canApproveInvoice = $invoiceStatus === 'reviewed' && auth()->user()->can('approve invoices');
+    $canRejectInvoice = $canReviewInvoice || $canApproveInvoice;
+    $canResubmitInvoice = $invoiceStatus === 'rejected'
+        && (string) $invoice->user_id === (string) auth()->id()
+        && auth()->user()->can('Enroll students');
     $canPrintInvoice = $invoiceStatus === 'approved' && auth()->user()->can('download invoices');
 @endphp
 
 <div class="bg-body-light">
     <div class="content content-full py-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div>
-                <a class="small text-muted text-decoration-none" href="{{ route('invoices.index') }}">
-                    <i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to invoices
-                </a>
-                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+        <div>
+            <a class="small text-muted text-decoration-none" href="{{ route('invoices.index') }}">
+                <i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to invoices
+            </a>
+            <div class="d-flex align-items-center gap-2 mt-2">
+                <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
                     <h1 class="h3 fw-semibold mb-0">Invoice {{ $invoice->invoice_number }}</h1>
                     <span class="badge rounded-pill bg-{{ $statusClass }}">{{ $statusLabel }}</span>
                 </div>
-                <p class="text-muted mb-0 mt-1">
-                    Created {{ $invoice->created_at ? $invoice->created_at->format('j F, Y') : '-' }}
-                </p>
-            </div>
-
-            @if($canReviewInvoice || $canApproveInvoice || $canPrintInvoice)
-                <div class="dropdown">
-                    <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        <i class="fa fa-angle-down me-1" aria-hidden="true"></i><span>Actions</span>
-                    </button>
-                    <div class="dropdown-menu dropdown-menu-end">
+                @if($canPrintInvoice || $canReviewInvoice || $canApproveInvoice || $canRejectInvoice || $canResubmitInvoice)
+                    <x-actions-dropdown class="flex-shrink-0">
                         @if($canReviewInvoice)
                             <form method="POST" action="{{ route('invoices.review', $invoice) }}">
                                 @csrf
                                 @method('PATCH')
-                                <button class="dropdown-item" type="submit">
-                                    <i class="fa fa-check me-2"></i>Review invoice
-                                </button>
+                                <button class="dropdown-item" type="submit">Review invoice</button>
                             </form>
                         @endif
                         @if($canApproveInvoice)
                             <form method="POST" action="{{ route('invoices.approve', $invoice) }}">
                                 @csrf
                                 @method('PATCH')
-                                <button class="dropdown-item" type="submit">
-                                    <i class="fa fa-user-check me-2"></i>
-                                    {{ $invoice->invoice_amount_paid > 0 ? 'Approve invoice, payment and enroll' : 'Approve invoice and enroll student' }}
-                                </button>
+                                <button class="dropdown-item" type="submit">Approve invoice</button>
                             </form>
+                        @endif
+                        @if($canRejectInvoice)
+                            <button class="dropdown-item text-danger" type="button" data-bs-toggle="modal" data-bs-target="#invoiceRejectModal">Reject</button>
+                        @endif
+                        @if($canResubmitInvoice)
+                            <a class="dropdown-item" href="{{ route('invoices.edit', $invoice) }}">Correct and resubmit</a>
                         @endif
                         @if($canPrintInvoice)
                             <a class="dropdown-item" href="{{ url('/invoice-pdf', $invoice->id) }}">
                                 <i class="si si-printer me-2"></i>Print invoice
                             </a>
                         @endif
-                    </div>
-                </div>
-            @endif
+                    </x-actions-dropdown>
+                @endif
+            </div>
+            <p class="text-muted mb-0 mt-1">
+                Created {{ $invoice->created_at ? $invoice->created_at->format('j F, Y') : '-' }}
+            </p>
         </div>
     </div>
 </div>
+
+@if($invoiceStatus === 'rejected')
+    <div class="content content-full pt-3">
+        <div class="alert alert-danger mb-0" role="alert">
+            <h2 class="h6 fw-semibold">Returned for corrections</h2>
+            <p class="mb-0"><strong>Rejection note:</strong> {{ $invoice->rejection_reason }}</p>
+        </div>
+    </div>
+@endif
 
 <main id="invoice" class="content content-full py-4">
     <div class="row g-3 mb-4">
@@ -311,6 +321,58 @@
 
         </aside>
     </div>
+
+    @if($canReviewInvoice || $canApproveInvoice || $canRejectInvoice || $canResubmitInvoice)
+        <div class="invoice-panel mt-4 p-3 d-flex flex-wrap justify-content-end gap-2">
+            @if($canReviewInvoice)
+                <form method="POST" action="{{ route('invoices.review', $invoice) }}">
+                    @csrf
+                    @method('PATCH')
+                    <button class="btn btn-primary" type="submit">Review and send for approval</button>
+                </form>
+            @endif
+            @if($canApproveInvoice)
+                <form method="POST" action="{{ route('invoices.approve', $invoice) }}">
+                    @csrf
+                    @method('PATCH')
+                    <button class="btn btn-success" type="submit">
+                        {{ $invoice->invoice_amount_paid > 0 ? 'Approve invoice, payment and enroll' : 'Approve invoice and enroll student' }}
+                    </button>
+                </form>
+            @endif
+            @if($canRejectInvoice)
+                <button class="btn btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#invoiceRejectModal">
+                    Reject
+                </button>
+            @endif
+            @if($canResubmitInvoice)
+                <a class="btn btn-primary" href="{{ route('invoices.edit', $invoice) }}">Correct and resubmit</a>
+            @endif
+        </div>
+    @endif
+
+    @if($canRejectInvoice)
+        <div class="modal fade" id="invoiceRejectModal" tabindex="-1" aria-labelledby="invoiceRejectModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form class="modal-content" method="POST" action="{{ route('invoices.reject', $invoice) }}">
+                    @csrf
+                    @method('PATCH')
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="invoiceRejectModalLabel">Return invoice for corrections</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <label class="form-label" for="invoiceRejectionReason">Rejection note <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="invoiceRejectionReason" name="rejection_reason" rows="4" maxlength="2000" required>{{ old('rejection_reason') }}</textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger">Reject and return to creator</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 
     @canany(['view fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
         <div class="modal fade" id="paymentProofModal" tabindex="-1" aria-labelledby="paymentProofModalLabel" aria-hidden="true">

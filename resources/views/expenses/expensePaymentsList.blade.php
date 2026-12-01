@@ -7,19 +7,19 @@
         <div class="content content-full">
         <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
             <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Expense payments</h1>
-            <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-
-                @can('report expense payments')
-                    <div class="">
-                        <div class="col-md-12 block-rounded block-bordered p-4 dropdown d-inline-block">
-                            @include('expenses.partials.reportModal')
-                        </div>
+            @can('report expense payments')
+                <x-actions-dropdown class="flex-shrink-0">
+                    <div class="p-2">
+                        @include('expenses.partials.reportModal', ['renderModal' => false])
                     </div>
-                @endcan
-            </nav>
+                </x-actions-dropdown>
+            @endcan
         </div>
         </div>
     </div>
+    @can('report expense payments')
+        @include('expenses.partials.reportModal', ['renderControl' => false])
+    @endcan
 
     <div class="content content-full">
         <div class="block block-rounded block-bordered">

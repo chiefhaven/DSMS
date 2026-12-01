@@ -67,6 +67,14 @@ class InvoicePermissionsTest extends TestCase
             $table->string('student_id')->nullable();
             $table->softDeletes();
         });
+        Schema::create('notifications', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->string('type');
+            $table->morphs('notifiable');
+            $table->text('data');
+            $table->timestamp('read_at')->nullable();
+            $table->timestamps();
+        });
         Schema::create('courses', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('name');
@@ -103,6 +111,7 @@ class InvoicePermissionsTest extends TestCase
             $table->softDeletes();
         });
         (require base_path('database/migrations/2026_11_30_000100_add_invoice_review_and_approval_workflow.php'))->up();
+        (require base_path('database/migrations/2026_12_01_000500_add_invoice_rejection_details.php'))->up();
         Schema::create('payments', function (Blueprint $table) {
             $table->id();
             $table->string('student_id');
@@ -222,6 +231,116 @@ class InvoicePermissionsTest extends TestCase
             $this->assertStringContainsString(route('invoices.show', $invoice), $actions);
             $this->assertStringNotContainsString('<form', $actions);
         }
+    }
+
+    public function test_rejected_invoice_returns_to_creator_and_can_be_resubmitted(): void
+    {
+        $this->prepareEnrollment();
+        DB::table('courses')->where('id', 'course-1')->update(['price' => 100]);
+
+        $creatorRole = Role::create(['name' => 'invoice-correction-creator', 'guard_name' => 'web']);
+        $creatorRole->givePermissionTo(['Enroll students', 'view invoices']);
+        $creator = $this->createNotificationRecipient(5, 'invoice-correction-creator');
+        $creator->assignRole($creatorRole);
+        $this->actingAs($creator);
+        DB::table('payment_methods')->insert(['id' => 2, 'name' => 'Bank transfer']);
+
+        $this->post('/store-invoice', [
+            'student' => self::STUDENT,
+            'course' => 'Driving',
+            'discount' => 0,
+            'paid_amount' => 20,
+            'payment_method' => 2,
+            'transaction_number' => 'BANK-REF-001',
+            'payment_proof' => UploadedFile::fake()->image('payment-proof.jpg'),
+        ])->assertRedirect();
+        $invoice = Invoice::firstOrFail();
+        $payment = Payment::where('invoice_id', $invoice->getKey())->firstOrFail();
+        $originalProof = $payment->payment_proof;
+        $this->createdProofFiles[] = public_path('media/paymentProof/' . $originalProof);
+
+        $reviewer = $this->createNotificationRecipient(6, 'invoice-rejecting-reviewer', 'review invoices');
+        $this->actingAs($reviewer);
+        $reviewPage = $this->get(route('invoices.show', $invoice))
+            ->assertOk()
+            ->assertSee('Review and send for approval')
+            ->assertSee('Reject')
+            ->assertSee('invoiceRejectModal');
+        $this->assertGreaterThan(
+            strpos($reviewPage->getContent(), 'Payments and proofs'),
+            strpos($reviewPage->getContent(), 'Review and send for approval')
+        );
+
+        $this->patchJson(route('invoices.reject', $invoice), [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('rejection_reason');
+        $this->patch(route('invoices.reject', $invoice), [
+            'rejection_reason' => 'Please correct the course selection.',
+        ])->assertRedirect(route('invoices.show', $invoice));
+
+        $invoice->refresh();
+        $this->assertSame('rejected', $invoice->status);
+        $this->assertSame('Please correct the course selection.', $invoice->rejection_reason);
+        $this->assertSame('reviewing', $payment->fresh()->status);
+        Notification::assertSentTo($creator, InvoiceCreatorStatusNotification::class, function ($notification) use ($creator) {
+            $data = $notification->toDatabase($creator);
+            return $data['type'] === 'invoice_status_rejected'
+                && $data['rejection_reason'] === 'Please correct the course selection.';
+        });
+
+        $this->actingAs($creator);
+        $this->get(route('invoices.show', $invoice))
+            ->assertOk()
+            ->assertSee('Please correct the course selection.')
+            ->assertSee('Correct and resubmit');
+        $this->get(route('invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('Please correct the course selection.');
+        $this->put(route('invoices.update', $invoice), [
+            'invoice_number' => $invoice->invoice_number,
+            'student' => self::STUDENT,
+            'date_created' => '2026-01-01',
+            'invoice_due_date' => '2026-12-15 00:00:00',
+            'course' => 'Driving',
+            'discount' => 0,
+            'paid_amount' => 20,
+            'payment_method' => 2,
+            'transaction_number' => 'BANK-REF-002',
+            'payment_proof' => UploadedFile::fake()->image('replacement-proof.jpg'),
+        ])->assertRedirect(route('invoices.show', $invoice));
+
+        $invoice->refresh();
+        $payment->refresh();
+        $this->createdProofFiles[] = public_path('media/paymentProof/' . $payment->payment_proof);
+        $this->assertSame('pending_review', $invoice->status);
+        $this->assertNull($invoice->rejection_reason);
+        $this->assertSame(0.0, (float) $invoice->invoice_amount_paid);
+        $this->assertSame(100.0, (float) $invoice->invoice_balance);
+        $this->assertSame('reviewing', $payment->status);
+        $this->assertSame('BANK-REF-002', $payment->transaction_id);
+        $this->assertNotSame($originalProof, $payment->payment_proof);
+        $this->assertFileExists(end($this->createdProofFiles));
+        $this->assertFileDoesNotExist(public_path('media/paymentProof/' . $originalProof));
+        $this->assertNull(Student::findOrFail(self::STUDENT)->course_id);
+
+        $this->actingAs($reviewer);
+        $this->patch(route('invoices.review', $invoice))->assertRedirect(route('invoices.show', $invoice));
+        $approver = $this->createNotificationRecipient(7, 'invoice-rejecting-approver', 'approve invoices');
+        $this->actingAs($approver);
+        $approvalPage = $this->get(route('invoices.show', $invoice))
+            ->assertOk()
+            ->assertSee('Approve invoice and enroll student')
+            ->assertSee('Reject');
+        $this->assertGreaterThan(
+            strpos($approvalPage->getContent(), 'Payments and proofs'),
+            strpos($approvalPage->getContent(), 'Approve invoice and enroll student')
+        );
+        $this->patch(route('invoices.reject', $invoice), [
+            'rejection_reason' => 'Please replace the payment proof.',
+        ])->assertRedirect(route('invoices.show', $invoice));
+        $this->assertSame('rejected', $invoice->fresh()->status);
+        $this->assertSame('Please replace the payment proof.', $invoice->fresh()->rejection_reason);
+        $this->assertSame('reviewing', $payment->fresh()->status);
     }
 
     public function test_enrollment_review_and_approval_notifications_reach_permission_holders_and_superadmins(): void

@@ -6,31 +6,20 @@
   <div class="content content-full">
     <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
       <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Review Expense</h1>
-      <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-        <ol class="breadcrumb">
-            <div class="dropdown d-inline-block">
-                <button type="button" class="btn btn-primary rounded-pill px-4" id="page-header-user-dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                    <i class="fa fa-angle-down me-1" aria-hidden="true"></i><span>Actions</span>
-                </button>
-                <div class="dropdown-menu dropdown-menu-end p-0">
-                    <div class="p-2">
-                        @can('view expenses')
-                        <a href="{{ route('expenses.index') }}" class="dropdown-item nav-main-link">
-                            <i class="nav-main-link-icon  fas fa-file-invoice"></i>All Expenses
-                        </a>
-                        @endcan
-                        @can('edit expenses')
-                        @if (!$expense->approved)
-                        <a href="{{ route('expenses.edit', $expense->id) }}" class="dropdown-item nav-main-link">
-                            <i class="nav-main-link-icon  fas fa-edit"></i>Edit Expense
-                        </a>
-                        @endif
-                        @endcan
-                    </div>
-                </div>
-            </div>
-        </ol>
-      </nav>
+      <x-actions-dropdown class="flex-shrink-0">
+          @can('view expenses')
+          <a href="{{ route('expenses.index') }}" class="dropdown-item">
+              <i class="fas fa-file-invoice me-2"></i>All Expenses
+          </a>
+          @endcan
+          @can('edit expenses')
+          @if (!$expense->approved)
+          <a href="{{ route('expenses.edit', $expense->id) }}" class="dropdown-item">
+              <i class="fas fa-edit me-2"></i>Edit Expense
+          </a>
+          @endif
+          @endcan
+      </x-actions-dropdown>
     </div>
   </div>
 </div>

@@ -41,14 +41,15 @@ class InvoiceController extends Controller
     public function __construct()
     {
         $this->middleware('permission:view invoices|review invoices|approve invoices')->only(['index', 'fetchInvoices', 'search']);
-        $this->middleware('permission:view invoices|review invoices|approve invoices|review fee payments|approve fee payments')->only('show');
+        $this->middleware('permission:view invoices|review invoices|approve invoices|review fee payments|approve fee payments|Enroll students')->only('show');
         $this->middleware('permission:Enroll students')->only(['create', 'store']);
         $this->middleware('permission:review invoices')->only('review');
         $this->middleware('permission:approve invoices')->only('approve');
         $this->middleware('permission:review invoices|approve invoices|review fee payments|approve fee payments')->only('paymentProof');
-        $this->middleware('permission:edit invoices')->only(['edit', 'update']);
+        $this->middleware('permission:edit invoices|Enroll students')->only(['edit', 'update']);
         $this->middleware('permission:delete invoices')->only('destroy');
         $this->middleware('permission:download invoices')->only('invoicePDF');
+        $this->middleware('permission:review invoices|approve invoices')->only('reject');
     }
 
 /**
@@ -162,7 +163,7 @@ class InvoiceController extends Controller
                 $review = '';
                 $approve = '';
 
-                if (auth()->user()->can('edit invoices') && $invoice->status === 'approved') {
+                if ($this->canEditInvoice($invoice)) {
                     $edit = '<a class="dropdown-item" href="' . route('invoices.edit', $invoice->id) . '">
                                 <i class="fa fa-pencil"></i> Edit
                             </a>';
@@ -520,6 +521,58 @@ class InvoiceController extends Controller
         return redirect()->route('invoices.show', $invoice);
     }
 
+    public function reject(Request $request, Invoice $invoice)
+    {
+        $validated = $request->validate([
+            'rejection_reason' => ['required', 'string', 'max:2000'],
+        ]);
+        $reason = trim($validated['rejection_reason']);
+        if ($reason === '') {
+            throw ValidationException::withMessages([
+                'rejection_reason' => 'A rejection note is required.',
+            ]);
+        }
+
+        DB::transaction(function () use ($invoice, $reason) {
+            $lockedInvoice = Invoice::whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
+            if ($lockedInvoice->status === 'pending_review') {
+                abort_unless(Auth::user()->can('review invoices'), 403);
+            } elseif ($lockedInvoice->status === 'reviewed') {
+                abort_unless(Auth::user()->can('approve invoices'), 403);
+            } else {
+                abort(422, 'Only invoices awaiting review or approval can be rejected.');
+            }
+
+            $lockedInvoice->status = 'rejected';
+            $lockedInvoice->rejected_by_user_id = Auth::id();
+            $lockedInvoice->rejected_at = now();
+            $lockedInvoice->rejection_reason = $reason;
+            $lockedInvoice->invoice_amount_paid = Payment::where('invoice_id', $lockedInvoice->getKey())
+                ->where('status', 'approved')
+                ->sum('amount_paid');
+            $lockedInvoice->invoice_balance = max(
+                0,
+                (float) $lockedInvoice->invoice_total - (float) $lockedInvoice->invoice_amount_paid
+            );
+            $lockedInvoice->save();
+
+            Payment::where('invoice_id', $lockedInvoice->getKey())
+                ->whereIn('status', ['reviewing', 'reviewed'])
+                ->update(['status' => 'reviewing', 'updated_at' => now()]);
+        });
+
+        $invoice->refresh();
+        app(WorkflowCreatorNotificationService::class)->notifyInvoiceCreator(
+            $invoice,
+            InvoiceCreatorStatusNotification::REJECTED,
+            $reason
+        );
+
+        Alert::toast('Invoice returned to its creator for corrections.', 'success');
+
+        return redirect()->route('invoices.show', $invoice);
+    }
+
     /**
      * Display the specified resource.
      *
@@ -530,6 +583,11 @@ class InvoiceController extends Controller
     {
         $setting= Setting::with('District')->find(1);
         $invoice = Invoice::with('User', 'Course', 'Student')->findOrFail($id);
+        abort_unless(
+            Auth::user()->canAny(['view invoices', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
+                || (Auth::user()->can('Enroll students') && (string) $invoice->user_id === (string) Auth::id()),
+            404
+        );
         $payments = Payment::with('PaymentMethod')
             ->where('student_id', $invoice->student_id)
             ->latest()
@@ -550,9 +608,24 @@ class InvoiceController extends Controller
         $classrooms = Classroom::all();
         $fleets = Fleet::all();
         $invoice = Invoice::with(['user', 'course', 'student'])->findOrFail($id);
-        abort_unless($invoice->status === 'approved', 422, 'Only approved invoices can be edited.');
+        abort_unless($this->canEditInvoice($invoice), 404, 'Invoice not found.');
+        $paymentMethods = PaymentMethod::orderBy('name')->get();
+        $cashPaymentMethodId = PaymentMethod::where('name', 'Cash')->value('id');
+        $correctionPayment = $invoice->status === 'rejected'
+            ? Payment::where('invoice_id', $invoice->getKey())
+                ->whereIn('status', ['reviewing', 'reviewed'])
+                ->first()
+            : null;
 
-        return view('invoices.editinvoice', compact('invoice', 'courses', 'fleets', 'classrooms'));
+        return view('invoices.editinvoice', compact(
+            'invoice',
+            'courses',
+            'fleets',
+            'classrooms',
+            'paymentMethods',
+            'cashPaymentMethodId',
+            'correctionPayment'
+        ));
     }
 
     /**
@@ -570,7 +643,7 @@ class InvoiceController extends Controller
                 ? Invoice::findOrFail($id)
                 : Invoice::where('invoice_number', $request->input('invoice_number'))->firstOrFail();
         }
-        abort_unless($invoice->status === 'approved', 422, 'Only approved invoices can be edited.');
+        abort_unless($this->canEditInvoice($invoice), 404, 'Invoice not found.');
         $request->merge(['invoice_id' => $invoice->id]);
 
         // Validation messages
@@ -605,6 +678,167 @@ class InvoiceController extends Controller
         $invoice_total = havenUtils::invoiceDiscountedPrice($post['course'], $discount);
         $courseId = havenUtils::courseID($post['course']);
         $coursePrice = havenUtils::coursePrice($post['course']);
+
+        if ($invoice->status === 'rejected') {
+            $correctionPayment = Payment::where('invoice_id', $invoice->getKey())
+                ->whereIn('status', ['reviewing', 'reviewed'])
+                ->first();
+            $correctionPaymentData = null;
+            $correctionPaymentMethod = null;
+            $uploadedPaymentProofPath = null;
+            $newPaymentProofFilename = null;
+
+            if ($correctionPayment) {
+                $cashPaymentMethodId = PaymentMethod::where('name', 'Cash')->value('id');
+                $nonCashPayment = (string) $request->input('payment_method') !== (string) $cashPaymentMethodId;
+                $correctionPaymentData = $request->validate([
+                    'paid_amount' => ['required', 'numeric', 'min:1'],
+                    'payment_method' => ['required', Rule::exists('payment_methods', 'id')],
+                    'transaction_number' => [
+                        Rule::requiredIf($nonCashPayment),
+                        'nullable',
+                        'string',
+                        'max:255',
+                    ],
+                    'payment_proof' => [
+                        Rule::requiredIf($nonCashPayment),
+                        'nullable',
+                        'image',
+                        'mimes:jpg,jpeg,png,webp',
+                        'max:5120',
+                    ],
+                ], [
+                    'transaction_number.required' => 'Transaction/reference number required for non-cash payments.',
+                    'payment_proof.required' => 'A new payment proof is required for non-cash resubmissions.',
+                ]);
+                if ((float) $correctionPaymentData['paid_amount'] > (float) $invoice_total) {
+                    throw ValidationException::withMessages([
+                        'paid_amount' => 'Amount paid cannot exceed course fees after discount.',
+                    ]);
+                }
+
+                $correctionPaymentMethod = PaymentMethod::findOrFail($correctionPaymentData['payment_method']);
+            }
+
+            $unapprovedPayments = Payment::where('invoice_id', $invoice->getKey())
+                ->whereIn('status', ['reviewing', 'reviewed'])
+                ->when($correctionPaymentData, fn ($query) => $query->where('id', '!=', $correctionPayment->getKey()))
+                ->sum('amount_paid')
+                + (float) ($correctionPaymentData['paid_amount'] ?? $correctionPayment?->amount_paid ?? 0);
+            if ((float) $unapprovedPayments > (float) $invoice_total) {
+                throw ValidationException::withMessages([
+                    'discount' => 'The invoice total cannot be lower than its submitted payment.',
+                ]);
+            }
+
+            if ($correctionPayment && $request->hasFile('payment_proof')) {
+                $directory = public_path('media/paymentProof');
+                if (!File::isDirectory($directory) && !File::makeDirectory($directory, 0755, true)) {
+                    throw new \RuntimeException('Unable to create the payment proof directory.');
+                }
+
+                $newPaymentProofFilename = Str::uuid() . '.' . $request->file('payment_proof')->extension();
+                $request->file('payment_proof')->move($directory, $newPaymentProofFilename);
+                $uploadedPaymentProofPath = $directory . DIRECTORY_SEPARATOR . $newPaymentProofFilename;
+            }
+
+            try {
+                DB::transaction(function () use (
+                    $invoice,
+                    $post,
+                    $discount,
+                    $invoice_total,
+                    $courseId,
+                    $coursePrice,
+                    $date_created,
+                    $invoice_due_date,
+                    $correctionPayment,
+                    $correctionPaymentData,
+                    $correctionPaymentMethod,
+                    $newPaymentProofFilename
+                ) {
+                    $lockedInvoice = Invoice::whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
+                    abort_unless(
+                        $lockedInvoice->status === 'rejected',
+                        422,
+                        'This invoice can no longer be resubmitted.'
+                    );
+                    abort_unless($this->canEditInvoice($lockedInvoice), 404, 'Invoice not found.');
+
+                    $lockedInvoice->invoice_number = $post['invoice_number'];
+                    $lockedInvoice->course_id = $courseId;
+                    $lockedInvoice->course_price = $coursePrice;
+                    $lockedInvoice->invoice_total = $invoice_total;
+                    $lockedInvoice->invoice_discount = $discount;
+                    $lockedInvoice->invoice_amount_paid = Payment::where('invoice_id', $lockedInvoice->getKey())
+                        ->where('status', 'approved')
+                        ->sum('amount_paid');
+                    $lockedInvoice->invoice_balance = max(
+                        0,
+                        (float) $invoice_total - (float) $lockedInvoice->invoice_amount_paid
+                    );
+                    $lockedInvoice->invoice_payment_due_date = $invoice_due_date;
+                    if ($correctionPaymentMethod) {
+                        $lockedInvoice->invoice_payment_method = $correctionPaymentMethod->name;
+                    }
+                    $lockedInvoice->date_created = $date_created;
+                    $lockedInvoice->status = 'pending_review';
+                    $lockedInvoice->reviewed_by_user_id = null;
+                    $lockedInvoice->reviewed_at = null;
+                    $lockedInvoice->approved_by_user_id = null;
+                    $lockedInvoice->approved_at = null;
+                    $lockedInvoice->rejected_by_user_id = null;
+                    $lockedInvoice->rejected_at = null;
+                    $lockedInvoice->rejection_reason = null;
+                    $lockedInvoice->save();
+
+                    if ($correctionPayment) {
+                        $lockedPayment = Payment::whereKey($correctionPayment->getKey())
+                            ->where('invoice_id', $lockedInvoice->getKey())
+                            ->lockForUpdate()
+                            ->firstOrFail();
+                        $lockedPayment->amount_paid = $correctionPaymentData['paid_amount'];
+                        $lockedPayment->payment_method_id = $correctionPaymentMethod->getKey();
+                        if (!empty($correctionPaymentData['transaction_number'])) {
+                            $lockedPayment->transaction_id = $correctionPaymentData['transaction_number'];
+                        }
+                        if ($newPaymentProofFilename) {
+                            $lockedPayment->payment_proof = $newPaymentProofFilename;
+                        }
+                        $lockedPayment->status = 'reviewing';
+                        $lockedPayment->save();
+                    } else {
+                        Payment::where('invoice_id', $lockedInvoice->getKey())
+                            ->whereIn('status', ['reviewing', 'reviewed'])
+                            ->update(['status' => 'reviewing', 'updated_at' => now()]);
+                    }
+                });
+            } catch (Throwable $exception) {
+                if ($uploadedPaymentProofPath && File::exists($uploadedPaymentProofPath) && !File::delete($uploadedPaymentProofPath)) {
+                    Log::error('Failed to remove payment proof after invoice resubmission rollback.', [
+                        'path' => $uploadedPaymentProofPath,
+                    ]);
+                }
+
+                throw $exception;
+            }
+
+            $invoice->refresh();
+            if ($newPaymentProofFilename && $correctionPayment?->payment_proof) {
+                $oldProofPath = public_path('media/paymentProof/' . basename($correctionPayment->payment_proof));
+                if (File::exists($oldProofPath) && !File::delete($oldProofPath)) {
+                    Log::error('Invoice resubmitted but the replaced payment proof could not be removed.', [
+                        'invoice_id' => $invoice->getKey(),
+                        'path' => $oldProofPath,
+                    ]);
+                }
+            }
+            app(InvoiceWorkflowNotificationService::class)->notifyReviewers($invoice);
+            Alert::toast('Invoice corrections submitted for review.', 'success');
+
+            return redirect()->route('invoices.show', $invoice);
+        }
+
         $invoice_balance = havenUtils::invoiceBalance($post['paid_amount'], $invoice_total);
 
         // Update the invoice
@@ -634,6 +868,19 @@ class InvoiceController extends Controller
         // Return success response
         return redirect()->route('students.show', ['student' => $student->id]);
 
+    }
+
+    private function canEditInvoice(Invoice $invoice): bool
+    {
+        $user = Auth::user();
+
+        if ($invoice->status === 'approved') {
+            return $user->can('edit invoices');
+        }
+
+        return $invoice->status === 'rejected'
+            && (string) $invoice->user_id === (string) $user->getKey()
+            && $user->can('Enroll students');
     }
 
     /**

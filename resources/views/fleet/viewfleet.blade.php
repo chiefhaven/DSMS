@@ -21,36 +21,27 @@
 <!-- Hero -->
 <div class="bg-body-light">
   <div class="content content-full">
-    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
-      <div>
-        <a class="fs-sm text-muted" href="{{ route('fleet.index') }}"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to fleet</a>
-        <h1 class="fs-3 fw-semibold mt-2 mb-1">{{ $fleet->car_brand_model }}</h1>
-        <p class="text-muted mb-0">{{ $fleet->car_registration_number }}</p>
+    <div>
+      <a class="fs-sm text-muted" href="{{ route('fleet.index') }}"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to fleet</a>
+      <div class="d-flex align-items-center gap-2">
+        <h1 class="fs-3 fw-semibold mt-2 mb-1 flex-grow-1">{{ $fleet->car_brand_model }}</h1>
+        @can('edit fleet')
+        <x-actions-dropdown class="flex-shrink-0">
+          <form method="GET" action="{{ route('fleet.edit', $fleet->id) }}">
+            @csrf
+            <button class="dropdown-item d-flex align-items-center py-2" type="submit">
+              <i class="fa fa-edit me-2 text-primary"></i>
+              <span>Edit vehicle</span>
+            </button>
+          </form>
+          <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('fleet.edit', $fleet->id) }}#instructor">
+            <i class="fa fa-user-plus me-2 text-success"></i>
+            <span>Assign Instructor</span>
+          </a>
+        </x-actions-dropdown>
+        @endcan
       </div>
-      @can('edit fleet')
-      <div class="flex-shrink-0">
-            <div class="dropdown d-inline-block">
-                <button type="button" class="btn btn-primary rounded-pill px-3" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                  <i class="fa fa-angle-down me-1" aria-hidden="true"></i>
-                  <span>Actions</span>
-                </button>
-                <div class="dropdown-menu dropdown-menu-end shadow-lg border-0" style="min-width: 200px;">
-                  <!-- Edit Fleet -->
-                  <form method="GET" action="{{ route('fleet.edit', $fleet->id) }}">
-                    @csrf
-                    <button class="dropdown-item d-flex align-items-center py-2" type="submit">
-                      <i class="fa fa-edit me-2 text-primary"></i>
-                      <span>Edit vehicle</span>
-                    </button>
-                  </form>
-                  <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('fleet.edit', $fleet->id) }}#instructor">
-                    <i class="fa fa-user-plus me-2 text-success"></i>
-                    <span>Assign Instructor</span>
-                  </a>
-                </div>
-            </div>
-      </div>
-      @endcan
+      <p class="text-muted mb-0">{{ $fleet->car_registration_number }}</p>
     </div>
   </div>
 </div>

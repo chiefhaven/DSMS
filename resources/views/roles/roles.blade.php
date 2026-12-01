@@ -6,11 +6,11 @@
             <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
                 <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Roles & permissions</h1>
                 @can('create roles')
-                <div class="flex-shrink-0 my-2 my-sm-0 ms-sm-3">
-                    <a class="btn btn-primary rounded-pill px-4" href="{{ route('roles.create') }}">
-                        <i class="fa fa-plus"></i>&nbsp; Add role
+                <x-actions-dropdown>
+                    <a class="dropdown-item" href="{{ route('roles.create') }}">
+                        <i class="fa fa-plus me-1"></i> Add role
                     </a>
-                </div>
+                </x-actions-dropdown>
                 @endcan
             </div>
         </div>

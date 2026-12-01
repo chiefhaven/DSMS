@@ -28,9 +28,11 @@
 
                     <div class="d-flex align-items-center justify-content-between mb-2">
                         <h4 class="fs-sm fw-semibold mb-0">Brackets</h4>
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" @click="addPayeBand">
-                            <i class="fa fa-plus me-1" aria-hidden="true"></i> Add bracket
-                        </button>
+                        <x-actions-dropdown>
+                            <button type="button" class="dropdown-item" @click="addPayeBand">
+                                <i class="fa fa-plus me-1" aria-hidden="true"></i> Add bracket
+                            </button>
+                        </x-actions-dropdown>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-bordered table-vcenter fs-sm mb-0">

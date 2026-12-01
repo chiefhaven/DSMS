@@ -13,11 +13,11 @@ use Throwable;
 
 class WorkflowCreatorNotificationService
 {
-    public function notifyInvoiceCreator(Invoice $invoice, string $status): void
+    public function notifyInvoiceCreator(Invoice $invoice, string $status, ?string $rejectionReason = null): void
     {
         $this->notify(
             $invoice->user_id,
-            new InvoiceCreatorStatusNotification($invoice, $status),
+            new InvoiceCreatorStatusNotification($invoice, $status, $rejectionReason),
             'invoice',
             $invoice->getKey()
         );

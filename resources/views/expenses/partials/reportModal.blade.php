@@ -1,3 +1,4 @@
+@if($renderControl ?? true)
 <form @submit.prevent>
     Report &nbsp;
     <select v-model="period" class="btn btn-light" id="period" name="period" @change="handlePeriodChange">
@@ -14,7 +15,9 @@
         <option value="custom">Custom Date</option> <!-- Custom date option -->
     </select>
 </form>
+@endif
 
+@if($renderModal ?? true)
 <!-- Bootstrap Modal for Custom Date Selection -->
 <div class="modal fade" id="customDateModal" tabindex="-1" aria-labelledby="customDateModalLabel" aria-hidden="true">
     <div class="modal-dialog">
@@ -23,6 +26,7 @@
                 <h5 class="modal-title text-white" id="customDateModalLabel">Select Custom Date Range</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
+            @endif
             <div class="modal-body">
                 <label for="start_date">From:</label>
                 <input type="date" id="start_date" v-model="startDate" class="form-control" required>

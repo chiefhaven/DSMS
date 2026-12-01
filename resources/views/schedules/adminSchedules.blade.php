@@ -10,19 +10,11 @@
         </h1>
         @can('create schedules')
         @if (auth()->user()->instructor_id)
-        <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb">
-
-            <button type="button" class="btn btn-primary" id="page-header-user-dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                <i class="fa fa-angle-down me-1" aria-hidden="true"></i><span>Actions</span>
+        <x-actions-dropdown class="flex-shrink-0">
+            <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#createScheduleModal">
+                Schedule Lesson
             </button>
-            <div class="dropdown-menu dropdown-menu-end p-0">
-                <div class="p-2">
-                    <button type="button" class="btn" data-bs-toggle="modal" data-bs-target="#createScheduleModal">
-                        Schedule Lesson
-                    </button>
-                </div>
-            </div>
-        </nav>
+        </x-actions-dropdown>
         @endif
         @endcan
       </div>

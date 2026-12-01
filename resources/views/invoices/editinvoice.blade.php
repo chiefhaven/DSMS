@@ -27,11 +27,17 @@
                   </ul>
               </div>
           @endif
+    @if($invoice->status === 'rejected')
+        <div class="alert alert-danger">
+            <strong>Correction required:</strong> {{ $invoice->rejection_reason }}
+            <div class="mt-2">Update the invoice details and resubmit it for review. Any submitted payment remains pending approval.</div>
+        </div>
+    @endif
     <div class="block block-rounded">
     <div class="block-content">
         <div class="row">
             <div class="col-lg-12 col-xl-12">
-                <form class="mb-5" action="{{ route('invoices.update', $invoice->id) }}" method="POST">
+                <form class="mb-5" action="{{ route('invoices.update', $invoice->id) }}" method="POST" enctype="multipart/form-data">
                         @method('PUT')
                         @csrf
                         <input type="text" name="invoice_number" id="invoice_number" value="{{$invoice->invoice_number}}" hidden>
@@ -64,17 +70,69 @@
                             <input type="number" class="form-control" id="discount" name="discount" placeholder="Enter discount (Fixed)" value="{{$invoice->invoice_discount}}">
                             <label class="px-4" for="invoice_discount">Discout</label>
                         </div>
-                        <div class="col-4 form-floating mb-4">
-                            <input type="number" class="form-control" id="paid_amount" name="paid_amount" placeholder="Enter discount (Fixed)" value="{{$invoice->invoice_amount_paid}}">
-                            <label class="px-4" for="invoice_discount">Amount Paid</label>
-                        </div>
-                        <div class="col-4 form-floating mb-4">
-                            <select class="form-select" id="payment_method" name="payment_method">
-                                <option value="cash" selected>Cash</option>
-                            </select>
-                            <label class="px-4" for="district">Payment Method</label>
-                        </div>
+                        @if($invoice->status === 'rejected' && $correctionPayment)
+                            <div class="col-4 form-floating mb-4">
+                                <input type="number" class="form-control" id="paid_amount" name="paid_amount" value="{{ old('paid_amount', $correctionPayment->amount_paid) }}" min="1" step="0.01" required>
+                                <label class="px-4" for="paid_amount">Submitted payment amount</label>
+                            </div>
+                            <div class="col-4 form-floating mb-4">
+                                <select class="form-select" id="payment_method" name="payment_method" required>
+                                    @foreach($paymentMethods as $paymentMethod)
+                                        <option value="{{ $paymentMethod->getKey() }}"
+                                            {{ (string) old('payment_method', $correctionPayment->payment_method_id) === (string) $paymentMethod->getKey() ? 'selected' : '' }}>
+                                            {{ $paymentMethod->name }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <label class="px-4" for="payment_method">Payment method</label>
+                            </div>
+                        @elseif($invoice->status !== 'rejected')
+                            <div class="col-4 form-floating mb-4">
+                                <input type="number" class="form-control" id="paid_amount" name="paid_amount" placeholder="Enter discount (Fixed)" value="{{$invoice->invoice_amount_paid}}">
+                                <label class="px-4" for="invoice_discount">Amount Paid</label>
+                            </div>
+                            <div class="col-4 form-floating mb-4">
+                                <select class="form-select" id="payment_method" name="payment_method">
+                                    <option value="cash" selected>Cash</option>
+                                </select>
+                                <label class="px-4" for="district">Payment Method</label>
+                            </div>
+                        @endif
                     </div>
+                    @if($invoice->status === 'rejected' && $correctionPayment)
+                        <div class="mb-4">
+                            <label class="form-label" for="transaction_number">Transaction/reference number</label>
+                            <input class="form-control" type="text" id="transaction_number" name="transaction_number"
+                                value="{{ old('transaction_number', $correctionPayment->transaction_id) }}">
+                            <div class="form-text">Required for non-cash payments.</div>
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label" for="payment_proof">Replacement payment proof</label>
+                            <input class="form-control" type="file" id="payment_proof" name="payment_proof" accept="image/jpeg,image/png,image/webp">
+                            <div class="form-text">Required for non-cash payments. JPG, PNG, or WebP; maximum 5 MB.</div>
+                            @if($correctionPayment->payment_proof)
+                                <div class="mt-2">
+                                    Current proof:
+                                    <a href="{{ asset('media/paymentProof/' . basename($correctionPayment->payment_proof)) }}" target="_blank" rel="noopener">View submitted proof</a>
+                                </div>
+                            @endif
+                        </div>
+                        <script>
+                            document.addEventListener('DOMContentLoaded', function () {
+                                const method = document.getElementById('payment_method');
+                                const transaction = document.getElementById('transaction_number');
+                                const proof = document.getElementById('payment_proof');
+                                const cashMethodId = @json((string) $cashPaymentMethodId);
+                                const updatePaymentRequirements = function () {
+                                    const nonCash = method.value !== cashMethodId;
+                                    transaction.required = nonCash;
+                                    proof.required = nonCash;
+                                };
+                                method.addEventListener('change', updatePaymentRequirements);
+                                updatePaymentRequirements();
+                            });
+                        </script>
+                    @endif
                     <div class="col-4 form-floating mb-4">
                         <select class="form-select" id="classroom" name="classroom">
                           @foreach($classrooms as $classroom)
@@ -85,7 +143,14 @@
                         </select>
                         <label for="district">Assign classroom</label>
                     </div>
-                    <x-form-actions :cancel-url="route('invoices.index')" />
+                    @if($invoice->status === 'rejected')
+                        <div class="d-flex justify-content-end gap-2 mb-4">
+                            <a class="btn btn-light" href="{{ route('invoices.show', $invoice) }}">Cancel</a>
+                            <button class="btn btn-primary" type="submit">Save corrections and resubmit</button>
+                        </div>
+                    @else
+                        <x-form-actions :cancel-url="route('invoices.index')" />
+                    @endif
                 </form>
             </div>
         </div>
