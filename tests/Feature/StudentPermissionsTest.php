@@ -266,15 +266,15 @@ class StudentPermissionsTest extends TestCase
 
         $rows = collect($this->getJson('/fetch-students')->assertOk()->json('data'))->keyBy('id');
         $this->assertMatchesRegularExpression(
-            '~<div class="dropdown-menu dropdown-menu-end">\s*<a class="dropdown-item" href="' . preg_quote(route('invoices.show', 101), '~') . '">Review</a>~',
+            '~<div class="dropdown-menu dropdown-menu-end">\s*<a class="dropdown-item" href="' . preg_quote(route('invoices.show', 101), '~') . '"><i class="fa fa-check me-2" aria-hidden="true"></i>Review</a>~',
             $rows['reviewing']['actions']
         );
-        $this->assertStringNotContainsString('>Approve</a>', $rows['reviewing']['actions']);
+        $this->assertStringNotContainsString('Approve</a>', $rows['reviewing']['actions']);
         $this->assertMatchesRegularExpression(
-            '~<div class="dropdown-menu dropdown-menu-end">\s*<a class="dropdown-item" href="' . preg_quote(route('invoices.show', 102), '~') . '">Approve</a>~',
+            '~<div class="dropdown-menu dropdown-menu-end">\s*<a class="dropdown-item" href="' . preg_quote(route('invoices.show', 102), '~') . '"><i class="fa fa-user-check me-2" aria-hidden="true"></i>Approve</a>~',
             $rows['waiting-approval']['actions']
         );
-        $this->assertStringNotContainsString('>Review</a>', $rows['waiting-approval']['actions']);
+        $this->assertStringNotContainsString('Review</a>', $rows['waiting-approval']['actions']);
     }
 
     public function test_student_list_shows_enroll_action_only_with_permission_and_without_course_or_invoice(): void

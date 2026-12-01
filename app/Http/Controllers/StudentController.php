@@ -109,12 +109,14 @@ class StudentController extends Controller
 
         if ($invoice->status === 'pending_review' && auth()->user()->can('review invoices')) {
             return '<a class="dropdown-item" href="'
-                . route('invoices.show', $invoice->getKey()) . '">Review</a>';
+                . route('invoices.show', $invoice->getKey())
+                . '"><i class="fa fa-check me-2" aria-hidden="true"></i>Review</a>';
         }
 
         if ($invoice->status === 'reviewed' && auth()->user()->can('approve invoices')) {
             return '<a class="dropdown-item" href="'
-                . route('invoices.show', $invoice->getKey()) . '">Approve</a>';
+                . route('invoices.show', $invoice->getKey())
+                . '"><i class="fa fa-user-check me-2" aria-hidden="true"></i>Approve</a>';
         }
 
         if ($invoice->status === 'rejected'
