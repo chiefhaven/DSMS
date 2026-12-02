@@ -102,9 +102,9 @@ class RoleManagementTest extends TestCase
         $routes = app('router')->getRoutes();
 
         foreach ([
-            'payments.index' => 'permission:view fee payments',
+            'payments.index' => 'permission:view fee payments|view own fee payments',
             'payments.store' => 'permission:record fee payments',
-            'api.payments.index' => 'permission:view fee payments',
+            'api.payments.index' => 'permission:view fee payments|view own fee payments',
             'expense.expensePayments' => 'permission:view expense payments',
             'api.bulk-attendances.index' => 'permission:view bulk attendances',
             'api.bulk-attendances.store' => 'permission:create bulk attendances',

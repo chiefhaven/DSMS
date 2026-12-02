@@ -14,6 +14,8 @@ use App\Models\Course;
 use App\Models\Student;
 use App\Notifications\Expense;
 use App\Notifications\PaymentCreatorStatusNotification;
+use App\Services\PaymentWorkflowNotificationService;
+use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
@@ -30,12 +32,13 @@ class PaymentController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:access management')->except(['index', 'fetchPayments', 'store', 'destroy', 'review', 'approve']);
-        $this->middleware('permission:view fee payments')->only(['index', 'fetchPayments']);
+        $this->middleware('permission:access management')->except(['index', 'fetchPayments', 'store', 'destroy', 'review', 'approve', 'reject']);
+        $this->middleware('permission:view fee payments|view own fee payments')->only(['index', 'fetchPayments']);
         $this->middleware('permission:record fee payments')->only('store');
         $this->middleware('permission:delete fee payments')->only('destroy');
         $this->middleware('permission:review fee payments')->only('review');
         $this->middleware('permission:approve fee payments')->only('approve');
+        $this->middleware('permission:review fee payments|approve fee payments')->only('reject');
     }
 
     /**
@@ -53,7 +56,7 @@ class PaymentController extends Controller
         // Capture the search keyword from the request if provided
         $search = $request->input('search.value'); // This is the global search input
 
-        $payments = Payment::readableBy(Auth::user())->with(['student', 'paymentMethod'])
+        $payments = Payment::readableBy(Auth::user())->with(['student', 'paymentMethod', 'invoice'])
             ->orderBy('created_at', 'DESC');
 
         if ($search) {
@@ -72,22 +75,32 @@ class PaymentController extends Controller
             // Search already applied above
         })
         ->addColumn('actions', function ($payment) {
-            if (!auth()->user()->can('delete fee payments')) {
-                return '';
+            $viewAction = $this->paymentDetailsAction($payment, 'details');
+            $workflowAction = '';
+            $delete = '';
+
+            if ($payment->invoice && $payment->invoice->status === 'approved') {
+                if ($payment->status === 'reviewing' && auth()->user()->can('review fee payments')) {
+                    $workflowAction = $this->paymentDetailsAction($payment, 'review');
+                } elseif ($payment->status === 'reviewed' && auth()->user()->can('approve fee payments')) {
+                    $workflowAction = $this->paymentDetailsAction($payment, 'approve');
+                }
             }
 
-            $delete = '<form method="POST" action="' . route('payments.destroy', $payment->id) . '" style="display:inline;">
+            if (auth()->user()->can('delete fee payments')) {
+                $delete = '<form method="POST" action="' . route('payments.destroy', $payment->id) . '" style="display:inline;">
                                     ' . csrf_field() . method_field('DELETE') . '
                                     <button type="submit" class="btn dropdown-item nav-main-link delete-confirm text-danger">
                                         <i class="fa fa-trash me-3"></i> Delete
                                     </button>
                                </form>';
+            }
 
             return '
                 <div class="dropdown d-inline-block">
                     <button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" data-bs-toggle="dropdown"><i class="fa fa-angle-down me-1" aria-hidden="true"></i> Actions</button>
                     <div class="dropdown-menu dropdown-menu-end">
-                        ' . $delete . '
+                        ' . $viewAction . $workflowAction . $delete . '
                     </div>
                 </div>
             ';
@@ -127,6 +140,18 @@ class PaymentController extends Controller
         ->addColumn('date', function ($payment) {
             return $payment->created_at ? $payment->created_at->format('j F, Y') : '-';
         })
+        ->addColumn('status', function ($payment) {
+            $status = $payment->status ?? 'approved';
+            $class = match ($status) {
+                'reviewing' => 'bg-warning text-dark',
+                'reviewed' => 'bg-info text-dark',
+                'approved' => 'bg-success',
+                'rejected' => 'bg-danger',
+                default => 'bg-secondary',
+            };
+
+            return '<span class="badge rounded-pill ' . $class . '">' . e(ucfirst($status)) . '</span>';
+        })
         ->addColumn('payment_proof', function ($payment) {
             if ($payment->payment_proof) {
                 $imagePath = 'media/paymentProof/' . $payment->payment_proof;
@@ -145,7 +170,7 @@ class PaymentController extends Controller
             }
             return 'No proof uploaded';
         })
-        ->rawColumns(['actions', 'amount', 'payment_proof','student'])
+        ->rawColumns(['actions', 'amount', 'payment_proof', 'student', 'status'])
         ->make(true);
     }
 
@@ -262,6 +287,8 @@ class PaymentController extends Controller
             } catch (\Throwable $exception) {
                 Log::error("Payment notification error for student {$payment->student_id}: " . $exception->getMessage());
             }
+        } else {
+            app(PaymentWorkflowNotificationService::class)->notifyReviewers($payment);
         }
 
         return response()->json([
@@ -286,6 +313,7 @@ class PaymentController extends Controller
         });
 
         $payment->refresh();
+        app(PaymentWorkflowNotificationService::class)->notifyApprovers($payment);
         app(WorkflowCreatorNotificationService::class)->notifyPaymentCreator(
             $payment,
             PaymentCreatorStatusNotification::REVIEWED
@@ -338,6 +366,58 @@ class PaymentController extends Controller
         Alert::toast('Payment approved and invoice balance updated.', 'success');
 
         return redirect()->route('invoices.show', $payment->invoice_id);
+    }
+
+    public function reject(Request $request, Payment $payment)
+    {
+        $validated = $request->validate([
+            'rejection_reason' => ['required', 'string', 'max:2000'],
+        ]);
+        $reason = trim($validated['rejection_reason']);
+        if ($reason === '') {
+            throw ValidationException::withMessages([
+                'rejection_reason' => 'A rejection note is required.',
+            ]);
+        }
+
+        DB::transaction(function () use ($payment, $reason) {
+            $invoiceId = Payment::whereKey($payment->getKey())->value('invoice_id');
+            abort_unless($invoiceId, 422, 'This payment is not linked to an invoice.');
+            $invoice = Invoice::whereKey($invoiceId)->lockForUpdate()->firstOrFail();
+            abort_unless($invoice->status === 'approved', 422, 'The invoice must be approved before its payments.');
+
+            $lockedPayment = Payment::whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedPayment->invoice_id === (int) $invoice->getKey(), 422, 'Payment invoice has changed.');
+            if ($lockedPayment->status === 'reviewing') {
+                abort_unless(Auth::user()->can('review fee payments'), 403);
+            } elseif ($lockedPayment->status === 'reviewed') {
+                abort_unless(Auth::user()->can('approve fee payments'), 403);
+            } else {
+                abort(422, 'Only payments awaiting review or approval can be rejected.');
+            }
+
+            $lockedPayment->status = 'rejected';
+            $lockedPayment->rejection_reason = $reason;
+            $lockedPayment->rejected_by_user_id = Auth::id();
+            $lockedPayment->rejected_at = now();
+            $lockedPayment->save();
+        });
+
+        $payment->refresh();
+        app(WorkflowCreatorNotificationService::class)->notifyPaymentCreator(
+            $payment,
+            PaymentCreatorStatusNotification::REJECTED,
+            $reason
+        );
+
+        Alert::toast('Payment rejected and returned to the creator.', 'success');
+
+        return redirect()->route('invoices.show', $payment->invoice_id);
+    }
+
+    private function paymentDetailsAction(Payment $payment, string $action): string
+    {
+        return view('payments.partials.workflow-action', compact('payment', 'action'))->render();
     }
 
     /**

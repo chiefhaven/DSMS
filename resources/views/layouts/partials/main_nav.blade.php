@@ -91,7 +91,7 @@
         @endcan
 
         {{-- Students --}}
-        @canany(['view students', 'view invoices', 'view fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
+        @canany(['view students', 'view invoices', 'view own invoices', 'view fee payments', 'view own fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
             <li class="nav-main-item {{ $isStudentsMenuActive ? 'open' : '' }}">
                 <a class="nav-main-link nav-main-link-submenu {{ $isStudentsMenuActive ? 'active' : '' }}" data-toggle="submenu" aria-haspopup="true" aria-expanded="{{ $isStudentsMenuActive ? 'true' : 'false' }}" href="#">
                     <i class="nav-main-link-icon fa fa-user-graduate"></i>
@@ -117,14 +117,14 @@
                         </li>
                     @endcan
                     @endcan
-                    @canany(['view invoices', 'review invoices', 'approve invoices'])
+                    @canany(['view invoices', 'view own invoices', 'review invoices', 'approve invoices'])
                         <li class="nav-main-item">
                             <a class="nav-main-link {{ $isInvoicesActive ? 'active' : '' }}" href="{{ url('/invoices') }}">
                                 <span class="nav-main-link-name">Invoices</span>
                             </a>
                         </li>
                     @endcan
-                    @can('view fee payments')
+                    @canany(['view fee payments', 'view own fee payments'])
                         <li class="nav-main-item">
                             <a class="nav-main-link {{ $isPaymentsActive ? 'active' : '' }}" href="{{ url('/payments') }}">
                                 <span class="nav-main-link-name">Fees payments</span>

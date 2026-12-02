@@ -42,6 +42,8 @@
                                 <div class="fw-semibold border-bottom pb-1 mb-2">{{ $group }}</div>
                                 @foreach ($names as $name)
                                     @php($permissionLabel = match ($name) {
+                                        'view own fee payments' => 'View Own Payments',
+                                        'view own invoices' => 'View Own Invoices',
                                         'review fee payments' => 'Review Payments',
                                         'approve fee payments' => 'Approve Payments',
                                         default => ucwords($name),

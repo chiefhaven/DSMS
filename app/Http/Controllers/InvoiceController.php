@@ -40,8 +40,8 @@ class InvoiceController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:view invoices|review invoices|approve invoices')->only(['index', 'fetchInvoices', 'search']);
-        $this->middleware('permission:view invoices|review invoices|approve invoices|review fee payments|approve fee payments|Enroll students')->only('show');
+        $this->middleware('permission:view invoices|view own invoices|review invoices|approve invoices')->only(['index', 'fetchInvoices', 'search']);
+        $this->middleware('permission:view invoices|view own invoices|review invoices|approve invoices|view fee payments|view own fee payments|review fee payments|approve fee payments|Enroll students')->only('show');
         $this->middleware('permission:Enroll students')->only(['create', 'store']);
         $this->middleware('permission:review invoices')->only('review');
         $this->middleware('permission:approve invoices')->only('approve');
@@ -69,7 +69,7 @@ class InvoiceController extends Controller
 
         //$status = $request->status;
 
-        $invoices = Invoice::with('Student', 'User')->orderBy('created_at', 'DESC');
+        $invoices = Invoice::readableBy(Auth::user())->with('Student', 'User')->orderBy('created_at', 'DESC');
 
         if ($search) {
             $invoices->where(function ($query) use ($search) {
@@ -583,13 +583,18 @@ class InvoiceController extends Controller
     {
         $setting= Setting::with('District')->find(1);
         $invoice = Invoice::with('User', 'Course', 'Student')->findOrFail($id);
+        $canViewInvoice = Invoice::readableBy(Auth::user())->whereKey($invoice->getKey())->exists();
+        $canViewOwnPayment = Auth::user()->can('view own fee payments')
+            && Payment::readableBy(Auth::user())->where('invoice_id', $invoice->getKey())->exists();
         abort_unless(
-            Auth::user()->canAny(['view invoices', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
+            $canViewInvoice
+                || $canViewOwnPayment
+                || Auth::user()->canAny(['view fee payments', 'review fee payments', 'approve fee payments'])
                 || (Auth::user()->can('Enroll students') && (string) $invoice->user_id === (string) Auth::id()),
             404
         );
-        $payments = Payment::with('PaymentMethod')
-            ->where('student_id', $invoice->student_id)
+        $payments = Payment::readableBy(Auth::user())->with('PaymentMethod')
+            ->where('invoice_id', $invoice->getKey())
             ->latest()
             ->get();
 

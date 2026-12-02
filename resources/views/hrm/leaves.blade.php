@@ -134,7 +134,7 @@
                                 @csrf
                                 <input type="hidden" name="_method" id="leave_type_form_method" value="POST">
                                 <div class="modal-header">
-                                    <h5 class="modal-title" id="leaveTypeModalLabel">Add Leave Type</h5>
+                                    <h5 class="modal-title text-white" id="leaveTypeModalLabel">Add Leave Type</h5>
                                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">

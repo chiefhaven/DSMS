@@ -47,13 +47,13 @@ Route::post('/otp', [AuthController::class, 'otp'])->name('otp.api'); // Request
 Route::post('/verify-otp', [AuthController::class, 'verifyOtp'])->name('verifyOtp.api'); // Verify OTP and login
 Route::post('login', [AuthController::class, 'login'])->name('login.api'); // Login
 
-Route::middleware(['auth:sanctum', 'permission:view invoices'])->group(function () {
+Route::middleware(['auth:sanctum', 'permission:view invoices|view own invoices'])->group(function () {
     Route::get('invoicesHome', [HomeController::class, 'index']);
     Route::get('/invoices', [ApiInvoiceController::class, 'index']);
     Route::get('invoice-view/{id}', [ApiInvoiceController::class, 'show']);
 });
 Route::get('/fetchInvoices', [InvoiceController::class, 'fetchInvoices'])
-    ->middleware(['auth:sanctum', 'permission:view invoices|review invoices|approve invoices']);
+    ->middleware(['auth:sanctum', 'permission:view invoices|view own invoices|review invoices|approve invoices']);
 Route::get('/dashboardSummary', [ApiHomeController::class, 'dashboardSummary'])
     ->middleware(['auth:sanctum', 'permission:access management'])->name('dashboardSummary');
 
@@ -104,7 +104,9 @@ Route::get('/fetch-expense-types', [ExpenseTypeController::class, 'fetch'])->nam
 
 Route::get('/viewExpenseData', [ExpenseController::class, 'show'])->middleware('auth')->name('viewExpenseData');
 
-Route::get('/payments', [PaymentController::class, 'fetchPayments'])->name('api.payments.index')->middleware('auth:sanctum');
+Route::get('/payments', [PaymentController::class, 'fetchPayments'])
+    ->name('api.payments.index')
+    ->middleware(['auth:sanctum', 'permission:view fee payments|view own fee payments']);
 
 Route::get('/expense-payments', [ExpensePaymentController::class, 'index'])->name('expense.expensePayments')->middleware('auth:sanctum');
 

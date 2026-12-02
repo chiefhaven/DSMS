@@ -35,6 +35,9 @@ Route::patch('payments/{payment}/review', [PaymentController::class, 'review'])
 Route::patch('payments/{payment}/approve', [PaymentController::class, 'approve'])
     ->middleware(['auth', 'permission:approve fee payments'])
     ->name('payments.approve');
+Route::patch('payments/{payment}/reject', [PaymentController::class, 'reject'])
+    ->middleware(['auth', 'permission:review fee payments|approve fee payments'])
+    ->name('payments.reject');
 
 Route::resource('instructors', InstructorController::class)
     ->except('show')

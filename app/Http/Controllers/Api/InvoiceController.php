@@ -28,7 +28,11 @@ class InvoiceController extends Controller
     public function index()
     {
 
-        $invoice = Invoice::with('Student','User')->where('invoice_balance', '>', 0.00)->orderBy('date_created', 'DESC')->take(15)->get();
+        $invoice = Invoice::readableBy(Auth::user())->with('Student','User')
+            ->where('invoice_balance', '>', 0.00)
+            ->orderBy('date_created', 'DESC')
+            ->take(15)
+            ->get();
 
         return response()->json($invoice); // or use API Resource here
 
@@ -70,7 +74,9 @@ class InvoiceController extends Controller
     public function show($id)
     {
         $setting= Setting::with('District')->find(1);
-        $invoice = Invoice::with('User', 'Course', 'Student')->where('invoice_number',$id)->firstOrFail();
+        $invoice = Invoice::readableBy(Auth::user())->with('User', 'Course', 'Student')
+            ->where('invoice_number', $id)
+            ->firstOrFail();
         // return view('invoices.viewinvoice', [ 'invoice' => $invoice ], compact('invoice', 'setting'));
 
         return response()->json($invoice);

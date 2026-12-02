@@ -182,7 +182,7 @@
                 </div>
             </section>
 
-            @canany(['view fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
+            @canany(['view fee payments', 'view own fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
                 <section class="invoice-panel">
                     <div class="p-3 p-lg-4 border-bottom">
                         <h2 class="h5 fw-semibold mb-1">Payments and proofs</h2>
@@ -224,6 +224,7 @@
                                                     'reviewing' => 'warning text-dark',
                                                     'reviewed' => 'info text-dark',
                                                     'approved' => 'success',
+                                                    'rejected' => 'danger',
                                                     default => 'secondary',
                                                 };
                                                 $paymentStatusLabel = ucfirst($paymentStatus);
@@ -232,17 +233,11 @@
                                             @if($invoiceStatus === 'approved' && (auth()->user()->can('review fee payments') || auth()->user()->can('approve fee payments')))
                                                 <td>
                                                     @if($payment->status === 'reviewing' && auth()->user()->can('review fee payments'))
-                                                        <form method="POST" action="{{ route('payments.review', $payment) }}">
-                                                            @csrf
-                                                            @method('PATCH')
-                                                            <button type="submit" class="btn btn-sm btn-outline-primary">Review</button>
-                                                        </form>
+                                                        @include('payments.partials.workflow-action', ['action' => 'review', 'buttonClass' => 'btn btn-sm btn-outline-primary'])
                                                     @elseif($payment->status === 'reviewed' && auth()->user()->can('approve fee payments'))
-                                                        <form method="POST" action="{{ route('payments.approve', $payment) }}">
-                                                            @csrf
-                                                            @method('PATCH')
-                                                            <button type="submit" class="btn btn-sm btn-outline-success">Approve</button>
-                                                        </form>
+                                                        @include('payments.partials.workflow-action', ['action' => 'approve', 'buttonClass' => 'btn btn-sm btn-outline-success'])
+                                                    @elseif($payment->status === 'rejected')
+                                                        @include('payments.partials.workflow-action', ['action' => 'details', 'buttonClass' => 'btn btn-sm btn-outline-secondary'])
                                                     @else
                                                         <span class="small text-muted">-</span>
                                                     @endif
@@ -341,7 +336,7 @@
                     @csrf
                     @method('PATCH')
                     <div class="modal-header">
-                        <h2 class="modal-title fs-5" id="invoiceRejectModalLabel">Return invoice for corrections</h2>
+                        <h2 class="modal-title fs-5 text-white" id="invoiceRejectModalLabel">Return invoice for corrections</h2>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
@@ -357,12 +352,12 @@
         </div>
     @endif
 
-    @canany(['view fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
+    @canany(['view fee payments', 'view own fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
         <div class="modal fade" id="paymentProofModal" tabindex="-1" aria-labelledby="paymentProofModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h2 class="modal-title fs-5" id="paymentProofModalLabel" data-proof-modal-title>Payment proof</h2>
+                        <h2 class="modal-title fs-5 text-white" id="paymentProofModalLabel" data-proof-modal-title>Payment proof</h2>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body text-center">
@@ -401,4 +396,5 @@
         </script>
     @endcanany
 </main>
+@include('payments.partials.workflow-modals')
 @endsection

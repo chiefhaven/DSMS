@@ -28,7 +28,11 @@ class HomeController extends Controller
         $thisMonth = date('m');
         $lastMonth = date("m", strtotime("first day of previous month"));
 
-        $invoice = Invoice::with('Student','User')->where('invoice_balance', '>', 0.00)->orderBy('date_created', 'DESC')->take(14)->get();
+        $invoice = Invoice::readableBy(Auth::user())->with('Student','User')
+            ->where('invoice_balance', '>', 0.00)
+            ->orderBy('date_created', 'DESC')
+            ->take(14)
+            ->get();
         $student = Student::with('Invoice','User')->orderBy('created_at', 'DESC')->take(10)->get();
         $invoiceCount = $invoice->count();
 
@@ -188,8 +192,9 @@ class HomeController extends Controller
         }
 
         // 6️⃣ === Recent invoices with outstanding balance ===
-        $invoice = $request->user()->can('view invoices')
+        $invoice = $request->user()->canAny(['view invoices', 'view own invoices'])
             ? Invoice::with(['student', 'user'])
+                ->readableBy($request->user())
                 ->where('invoice_balance', '>', 0)
                 ->orderBy('date_created', 'DESC')
                 ->take(13)

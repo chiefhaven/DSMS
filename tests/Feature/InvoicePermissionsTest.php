@@ -60,6 +60,7 @@ class InvoicePermissionsTest extends TestCase
         (require base_path('database/migrations/2026_11_12_001100_seed_invoice_permissions.php'))->up();
         (require base_path('database/migrations/2026_12_01_000300_rename_create_invoices_permission_to_enroll_students.php'))->up();
         (require base_path('database/migrations/2026_12_01_000100_add_fee_payment_review_and_approval_permissions.php'))->up();
+        (require base_path('database/migrations/2026_12_02_000100_add_own_invoice_and_payment_view_permissions.php'))->up();
         Permission::findOrCreate('record fee payments', 'web');
         Schema::create('settings', fn (Blueprint $table) => $table->id());
         Schema::create('users', function (Blueprint $table) {
@@ -171,6 +172,43 @@ class InvoicePermissionsTest extends TestCase
         $html = view('layouts.partials.main_nav')->render();
         $this->assertStringContainsString('Invoices', $html);
         $this->assertStringNotContainsString('All students', $html);
+    }
+
+    public function test_own_invoice_permission_limits_invoice_lists_and_details_to_linked_student(): void
+    {
+        DB::table('students')->insert([
+            'id' => '00000000-0000-4000-8000-000000000022',
+            'fname' => 'Other',
+            'sname' => 'Student',
+            'course_id' => 'course-1',
+        ]);
+        DB::table('invoices')->insert([
+            'id' => 2,
+            'invoice_number' => 'INV-2',
+            'student_id' => '00000000-0000-4000-8000-000000000022',
+            'course_id' => 'course-1',
+            'invoice_total' => 100,
+            'invoice_amount_paid' => 0,
+            'invoice_balance' => 100,
+            'date_created' => '2026-01-02',
+        ]);
+        $role = Role::create(['name' => 'own-invoice-viewer', 'guard_name' => 'web']);
+        $role->givePermissionTo('view own invoices');
+        $user = new User();
+        $user->id = '00000000-0000-4000-8000-000000000022';
+        $user->student_id = self::STUDENT;
+        $user->setRelation('roles', collect([$role]));
+        $this->actingAs($user);
+
+        $this->get('/invoices')->assertOk();
+        $rows = $this->getJson('/api/fetchInvoices')->assertOk()->json('data');
+        $this->assertCount(1, $rows);
+        $this->assertSame('INV-1', $rows[0]['invoice_number']);
+        $this->getJson('/api/invoices')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/invoicesHome')->assertOk()->assertJsonCount(1);
+        $this->getJson('/api/invoice-view/INV-1')->assertOk();
+        $this->getJson('/api/invoice-view/INV-2')->assertNotFound();
+        $this->assertTrue(Role::findByName('student', 'web')->hasPermissionTo('view own invoices'));
     }
 
     public function test_create_and_download_permissions_are_independent(): void

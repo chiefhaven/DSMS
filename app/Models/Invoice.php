@@ -5,7 +5,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Models\User;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -27,6 +29,29 @@ class Invoice extends Model
         'approved_by_user_id',
         'rejected_by_user_id',
     ];
+
+    public function scopeReadableBy(Builder $query, User $user): Builder
+    {
+        if ($user->canAny(['view invoices', 'review invoices', 'approve invoices'])) {
+            return $query;
+        }
+
+        $canViewOwnInvoices = $user->can('view own invoices');
+        $canViewCreatedInvoices = $user->can('Enroll students');
+        if (!$canViewOwnInvoices && !$canViewCreatedInvoices) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $invoices) use ($user) {
+            $invoices->whereRaw('1 = 0');
+            if ($user->can('Enroll students')) {
+                $invoices->orWhere('user_id', $user->getKey());
+            }
+            if ($user->can('view own invoices') && $user->student_id) {
+                $invoices->orWhere('student_id', $user->student_id);
+            }
+        });
+    }
 
     public function Student()
     {

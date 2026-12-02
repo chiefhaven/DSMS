@@ -667,7 +667,7 @@ class StudentController extends Controller
     {
         $student = $this->readableStudents()->with('User', 'Course', 'Enrollment', 'Invoice', 'Classroom')->findOrFail($id);
         $payableBalance = $student->invoice ? $student->invoice->payableBalance() : 0;
-        if (Auth::user()->canAny(['view fee payments', 'review fee payments', 'approve fee payments'])) {
+        if (Auth::user()->canAny(['view fee payments', 'view own fee payments', 'review fee payments', 'approve fee payments'])) {
             $student->load(['payment' => fn ($query) => $query->readableBy(Auth::user())->with(['invoice', 'paymentMethod'])]);
         }
 

@@ -18,9 +18,16 @@ class Payment extends Model
 
     public function scopeReadableBy(Builder $query, User $user): Builder
     {
-        return $user->canAny(['view all fee payments', 'review fee payments', 'approve fee payments'])
-            ? $query
-            : $query->where('recorded_by_user_id', $user->getKey());
+        if ($user->canAny(['view all fee payments', 'review fee payments', 'approve fee payments'])) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $payments) use ($user) {
+            $payments->where('recorded_by_user_id', $user->getKey());
+            if ($user->can('view own fee payments') && $user->student_id) {
+                $payments->orWhere('student_id', $user->student_id);
+            }
+        });
     }
 
     protected static function boot()

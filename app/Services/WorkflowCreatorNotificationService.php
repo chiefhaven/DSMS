@@ -23,11 +23,11 @@ class WorkflowCreatorNotificationService
         );
     }
 
-    public function notifyPaymentCreator(Payment $payment, string $status): void
+    public function notifyPaymentCreator(Payment $payment, string $status, ?string $rejectionReason = null): void
     {
         $this->notify(
             $payment->recorded_by_user_id,
-            new PaymentCreatorStatusNotification($payment, $status),
+            new PaymentCreatorStatusNotification($payment, $status, $rejectionReason),
             'payment',
             $payment->getKey()
         );

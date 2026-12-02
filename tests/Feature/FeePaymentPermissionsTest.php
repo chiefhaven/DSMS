@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Models\Payment;
 use App\Notifications\PaymentCreatorStatusNotification;
+use App\Notifications\PaymentWorkflowNotification;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -37,6 +38,7 @@ class FeePaymentPermissionsTest extends TestCase
         (require base_path('database/migrations/2026_11_12_000200_seed_student_permissions.php'))->up();
         (require base_path('database/migrations/2026_11_12_001300_seed_fee_payment_permissions.php'))->up();
         (require base_path('database/migrations/2026_12_01_000100_add_fee_payment_review_and_approval_permissions.php'))->up();
+        (require base_path('database/migrations/2026_12_02_000100_add_own_invoice_and_payment_view_permissions.php'))->up();
         Schema::create('users', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('student_id')->nullable();
@@ -80,6 +82,7 @@ class FeePaymentPermissionsTest extends TestCase
         (require base_path('database/migrations/2026_11_12_001200_add_payment_recorder.php'))->up();
         (require base_path('database/migrations/2026_11_12_001200_add_payment_recorder.php'))->up();
         (require base_path('database/migrations/2026_11_30_000200_add_invoice_payment_workflow.php'))->up();
+        (require base_path('database/migrations/2026_12_02_000200_add_payment_rejection_details.php'))->up();
         Schema::create('enrollments', function (Blueprint $table) {
             $table->id();
             $table->string('student_id');
@@ -116,12 +119,14 @@ class FeePaymentPermissionsTest extends TestCase
         $role->givePermissionTo(['view fee payments', 'view students', 'view all students']);
         $this->authenticate($role);
 
-        $this->get('/payments')->assertOk();
+        $this->get('/payments')->assertOk()->assertSee('paymentDetailsModal');
         $rows = $this->getJson('/api/payments?search[value]=Student')->assertOk()->json('data');
         $this->assertCount(1, $rows);
         $this->assertSame('OWN', $rows[0]['transaction_id']);
         $this->assertStringContainsString('&lt;Test&gt;', $rows[0]['student']);
-        $this->assertSame('', $rows[0]['actions']);
+        $this->assertStringContainsString('data-payment-action="details"', $rows[0]['actions']);
+        $this->assertStringContainsString('fa-eye', $rows[0]['actions']);
+        $this->assertStringContainsString('View', $rows[0]['actions']);
         $this->getJson('/students/'.self::STUDENT_ID)->assertOk()
             ->assertJsonCount(1, 'student.payment')
             ->assertJsonPath('student.payment.0.transaction_id', 'OWN');
@@ -132,6 +137,30 @@ class FeePaymentPermissionsTest extends TestCase
         $this->authenticate($role);
         $this->getJson('/api/payments')->assertOk()->assertJsonCount(3, 'data');
         $this->getJson('/students/'.self::STUDENT_ID)->assertOk()->assertJsonCount(3, 'student.payment');
+    }
+
+    public function test_own_payment_permission_limits_payments_to_the_linked_student(): void
+    {
+        DB::table('payments')->insert([
+            'id' => 4,
+            'student_id' => 'another-student',
+            'transaction_id' => 'NOT-OWN',
+            'amount_paid' => 10,
+            'payment_method_id' => 1,
+            'entered_by' => 'Someone else',
+            'recorded_by_user_id' => self::OTHER_ID,
+        ]);
+        $role = Role::create(['name' => 'own-payment-viewer', 'guard_name' => 'web']);
+        $role->givePermissionTo('view own fee payments');
+        $this->authenticate($role);
+        $user = auth()->user();
+        $user->student_id = self::STUDENT_ID;
+        $this->actingAs($user);
+
+        $rows = $this->getJson('/api/payments')->assertOk()->json('data');
+
+        $this->assertEqualsCanonicalizing(['OWN', 'OTHER', 'LEGACY'], collect($rows)->pluck('transaction_id')->all());
+        $this->assertTrue(Role::findByName('student', 'web')->hasPermissionTo('view own fee payments'));
     }
 
     public function test_payment_method_lookup_requires_permission_to_record_fees(): void
@@ -172,6 +201,87 @@ class FeePaymentPermissionsTest extends TestCase
 
         $this->assertTrue($role->fresh()->hasPermissionTo('review fee payments'));
         $this->assertFalse($role->fresh()->hasPermissionTo('approve fee payments'));
+    }
+
+    public function test_payments_table_shows_review_and_approval_actions_by_status(): void
+    {
+        DB::table('payments')->where('id', 1)->update([
+            'invoice_id' => 1,
+            'status' => 'reviewing',
+        ]);
+
+        $reviewer = Role::create(['name' => 'payments-table-reviewer', 'guard_name' => 'web']);
+        $reviewer->givePermissionTo(['view fee payments', 'view all fee payments', 'review fee payments']);
+        $this->authenticate($reviewer);
+
+        $reviewRows = collect($this->getJson('/api/payments')->assertOk()->json('data'))->keyBy('transaction_id');
+        $this->assertStringContainsString('data-payment-action="review"', $reviewRows['OWN']['actions']);
+        $this->assertStringContainsString('Review payment', $reviewRows['OWN']['actions']);
+        $this->assertStringContainsString(route('payments.review', 1), $reviewRows['OWN']['actions']);
+        $this->assertStringContainsString('Reviewing', $reviewRows['OWN']['status']);
+
+        DB::table('payments')->where('id', 1)->update(['status' => 'reviewed']);
+        $approver = Role::create(['name' => 'payments-table-approver', 'guard_name' => 'web']);
+        $approver->givePermissionTo(['view fee payments', 'view all fee payments', 'approve fee payments']);
+        $this->authenticate($approver);
+
+        $approveRows = collect($this->getJson('/api/payments')->assertOk()->json('data'))->keyBy('transaction_id');
+        $this->assertStringContainsString('data-payment-action="details"', $approveRows['OWN']['actions']);
+        $this->assertStringContainsString('fa-eye', $approveRows['OWN']['actions']);
+        $this->assertStringContainsString('View', $approveRows['OWN']['actions']);
+        $this->assertStringContainsString('data-payment-action="approve"', $approveRows['OWN']['actions']);
+        $this->assertStringContainsString('Approve payment', $approveRows['OWN']['actions']);
+        $this->assertStringContainsString(route('payments.approve', 1), $approveRows['OWN']['actions']);
+        $this->assertStringContainsString('Reviewed', $approveRows['OWN']['status']);
+    }
+
+    public function test_view_payment_action_opens_details_modal_for_view_only_role(): void
+    {
+        $viewer = Role::create(['name' => 'payments-viewer', 'guard_name' => 'web']);
+        $viewer->givePermissionTo(['view fee payments', 'view all fee payments']);
+        $this->authenticate($viewer);
+
+        $this->get('/payments')->assertOk()->assertSee('paymentDetailsModal');
+        $rows = collect($this->getJson('/api/payments')->assertOk()->json('data'))->keyBy('transaction_id');
+
+        $this->assertStringContainsString('data-payment-action="details"', $rows['OWN']['actions']);
+        $this->assertStringContainsString('fa-eye', $rows['OWN']['actions']);
+        $this->assertStringNotContainsString('data-payment-action="review"', $rows['OWN']['actions']);
+        $this->assertStringNotContainsString('data-payment-action="approve"', $rows['OWN']['actions']);
+    }
+
+    public function test_payment_rejection_requires_a_reason_and_notifies_the_creator(): void
+    {
+        Notification::fake();
+        DB::table('users')->insert(['id' => self::OTHER_ID]);
+        DB::table('payments')->where('id', 1)->update([
+            'recorded_by_user_id' => self::OTHER_ID,
+            'invoice_id' => 1,
+            'status' => 'reviewing',
+        ]);
+        $payment = Payment::findOrFail(1);
+        $role = Role::create(['name' => 'payment-rejector', 'guard_name' => 'web']);
+        $role->givePermissionTo('review fee payments');
+        $this->authenticate($role);
+
+        $this->patch(route('payments.reject', $payment), ['rejection_reason' => '   '])
+            ->assertSessionHasErrors('rejection_reason');
+        $this->assertSame('reviewing', $payment->fresh()->status);
+
+        $this->patch(route('payments.reject', $payment), [
+            'rejection_reason' => 'Proof is unclear.',
+        ])->assertRedirect(route('invoices.show', $payment->invoice_id));
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $payment->id,
+            'status' => 'rejected',
+            'rejection_reason' => 'Proof is unclear.',
+            'rejected_by_user_id' => self::USER_ID,
+        ]);
+        Notification::assertSentTo(User::findOrFail(self::OTHER_ID), PaymentCreatorStatusNotification::class, function ($notification) use ($payment) {
+            return $notification->toDatabase(User::findOrFail(self::OTHER_ID))['type'] === 'payment_status_rejected'
+                && $notification->toDatabase(User::findOrFail(self::OTHER_ID))['rejection_reason'] === 'Proof is unclear.';
+        });
     }
 
     public function test_payment_review_permissions_allow_reviewer_roles_to_read_student_payments(): void
@@ -304,6 +414,43 @@ class FeePaymentPermissionsTest extends TestCase
         });
     }
 
+    public function test_payment_review_and_approval_notifications_reach_permission_holders_and_superadmins(): void
+    {
+        Notification::fake();
+        $reviewer = $this->createNotificationRecipient('payment-workflow-reviewer', 'review fee payments');
+        $approver = $this->createNotificationRecipient('payment-workflow-approver', 'approve fee payments');
+        $superAdmin = $this->createNotificationRecipient('superAdmin');
+        $recorderRole = Role::create(['name' => 'payment-workflow-recorder', 'guard_name' => 'web']);
+        $recorderRole->givePermissionTo('record fee payments');
+        $this->authenticate($recorderRole);
+
+        $this->postJson('/payments', [
+            'invoice_id' => 1,
+            'payment_method' => 1,
+            'paid_amount' => 5,
+        ])->assertOk();
+        $payment = Payment::where('status', 'reviewing')->orderByDesc('id')->firstOrFail();
+
+        $isReviewNotification = function ($notification) use ($reviewer) {
+            return $notification->toDatabase($reviewer)['type'] === 'fee_payment_review';
+        };
+        Notification::assertSentTo($reviewer, PaymentWorkflowNotification::class, $isReviewNotification);
+        Notification::assertSentTo($superAdmin, PaymentWorkflowNotification::class, function ($notification) use ($superAdmin) {
+            return $notification->toDatabase($superAdmin)['type'] === 'fee_payment_review';
+        });
+        Notification::assertNotSentTo($approver, PaymentWorkflowNotification::class);
+
+        $this->authenticate(Role::findByName('payment-workflow-reviewer', 'web'));
+        $this->patch(route('payments.review', $payment))->assertRedirect(route('invoices.show', $payment->invoice_id));
+
+        Notification::assertSentTo($approver, PaymentWorkflowNotification::class, function ($notification) use ($approver) {
+            return $notification->toDatabase($approver)['type'] === 'fee_payment_approval';
+        });
+        Notification::assertSentTo($superAdmin, PaymentWorkflowNotification::class, function ($notification) use ($superAdmin) {
+            return $notification->toDatabase($superAdmin)['type'] === 'fee_payment_approval';
+        });
+    }
+
     public function test_legacy_grants_are_migrated_without_expanding_admin_scope(): void
     {
         $role = Role::create(['name' => 'legacy-finance', 'guard_name' => 'web']);
@@ -339,5 +486,21 @@ class FeePaymentPermissionsTest extends TestCase
         $user->setRelation('notifications', collect());
         $user->setRelation('unreadNotifications', collect());
         $this->actingAs($user);
+    }
+
+    private function createNotificationRecipient(string $roleName, ?string $permission = null): User
+    {
+        $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+        if ($permission) {
+            $role->givePermissionTo($permission);
+        }
+
+        $user = new User();
+        $user->timestamps = false;
+        $user->id = (string) \Illuminate\Support\Str::uuid();
+        $user->save();
+        $user->assignRole($role);
+
+        return $user;
     }
 }

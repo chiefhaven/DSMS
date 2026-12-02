@@ -83,7 +83,7 @@
     </div>
 @endcan
 
-@canany(['view fee payments', 'review fee payments', 'approve fee payments'])
+@canany(['view fee payments', 'view own fee payments', 'review fee payments', 'approve fee payments'])
     <div class="tab-pane fade" id="payments" role="tabpanel" aria-labelledby="payments-tab">
         <div class="table-responsive">
             <table class="table table-bordered table-striped table-vcenter">
@@ -113,22 +113,17 @@
                                         @if($payment->invoice && $payment->invoice->status === 'approved')
                                             @can('review fee payments')
                                                 @if($payment->status === 'reviewing')
-                                                    <form method="POST" action="{{ route('payments.review', $payment) }}">
-                                                        @csrf
-                                                        @method('PATCH')
-                                                        <button class="dropdown-item" type="submit">Review payment</button>
-                                                    </form>
+                                                    @include('payments.partials.workflow-action', ['action' => 'review'])
                                                 @endif
                                             @endcan
                                             @can('approve fee payments')
                                                 @if($payment->status === 'reviewed')
-                                                    <form method="POST" action="{{ route('payments.approve', $payment) }}">
-                                                        @csrf
-                                                        @method('PATCH')
-                                                        <button class="dropdown-item" type="submit">Approve payment</button>
-                                                    </form>
+                                                    @include('payments.partials.workflow-action', ['action' => 'approve'])
                                                 @endif
                                             @endcan
+                                            @if($payment->status === 'rejected' && (auth()->user()->can('review fee payments') || auth()->user()->can('approve fee payments')))
+                                                @include('payments.partials.workflow-action', ['action' => 'details'])
+                                            @endif
                                         @endif
                                         @can('delete fee payments')
                                         <form method="POST" action="{{ url('delete-payment', $payment->id) }}">
@@ -154,6 +149,7 @@
                                 'reviewing' => 'bg-warning text-dark',
                                 'reviewed' => 'bg-info text-dark',
                                 'approved' => 'bg-success',
+                                'rejected' => 'bg-danger',
                                 default => 'bg-secondary',
                             };
                         @endphp
@@ -196,3 +192,4 @@
         </div>
     </div>
 @endcan
+@include('payments.partials.workflow-modals')
