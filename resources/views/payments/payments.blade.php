@@ -63,8 +63,8 @@
                         <th style="min-width: 10em;">Payment Method</th>
                         <th style="min-width: 10em;">Amount</th>
                         <th style="min-width: 10em;">Entered By</th>
-                        <th style="min-width: 10em;">Date</th>
                         <th style="min-width: 10em;">Status</th>
+                        <th style="min-width: 10em;">Date</th>
                     </tr>
                     </thead>
                 </table>
@@ -175,13 +175,13 @@
                         width: '15%'
                     },
                     {
-                        data: 'date',
-                        width: '15%'
-                    },
-                    {
                         data: 'status',
                         className: 'text-center',
                         width: '10%'
+                    },
+                    {
+                        data: 'date',
+                        width: '15%'
                     },
                 ],
                 drawCallback: function () {
