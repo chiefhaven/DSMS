@@ -119,7 +119,10 @@ class FeePaymentPermissionsTest extends TestCase
         $role->givePermissionTo(['view fee payments', 'view students', 'view all students']);
         $this->authenticate($role);
 
-        $this->get('/payments')->assertOk()->assertSee('paymentDetailsModal');
+        $this->get('/payments')
+            ->assertOk()
+            ->assertSee('paymentDetailsModal')
+            ->assertDontSee('Payment Proof');
         $rows = $this->getJson('/api/payments?search[value]=Student')->assertOk()->json('data');
         $this->assertCount(1, $rows);
         $this->assertSame('OWN', $rows[0]['transaction_id']);

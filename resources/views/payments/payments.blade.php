@@ -33,7 +33,7 @@
                     <table class="table table-bordered table-striped table-vcenter mb-0" aria-hidden="true">
                         <thead>
                             <tr>
-                                @for ($column = 0; $column < 9; $column++)
+                                @for ($column = 0; $column < 8; $column++)
                                     <th><span class="payment-table-skeleton" style="width: 70%; height: 12px;"></span></th>
                                 @endfor
                             </tr>
@@ -41,7 +41,7 @@
                         <tbody>
                             @for ($row = 0; $row < 6; $row++)
                                 <tr>
-                                    @for ($column = 0; $column < 9; $column++)
+                                    @for ($column = 0; $column < 8; $column++)
                                         <td>
                                             <span class="payment-table-skeleton" style="width: {{ 45 + (($row * 17 + $column * 13) % 46) }}%; height: 14px;"></span>
                                         </td>
@@ -65,7 +65,6 @@
                         <th style="min-width: 10em;">Entered By</th>
                         <th style="min-width: 10em;">Date</th>
                         <th style="min-width: 10em;">Status</th>
-                        <th style="min-width: 10em;">Payment Proof</th>
                     </tr>
                     </thead>
                 </table>
@@ -184,10 +183,6 @@
                         className: 'text-center',
                         width: '10%'
                     },
-                    {
-                        data: 'payment_proof',
-                        width: '15%'
-                    }
                 ],
                 drawCallback: function () {
                   $('.delete-confirm').on('click', function (e) {
