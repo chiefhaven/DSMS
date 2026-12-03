@@ -350,7 +350,12 @@ class FeePaymentPermissionsTest extends TestCase
         $role->givePermissionTo('record fee payments');
         $this->authenticate($role);
         $this->postJson('/add-payment', ['invoice_id' => 1, 'payment_method' => 1, 'paid_amount' => 61])->assertStatus(422);
-        $this->postJson('/payments', ['invoice_id' => 1, 'payment_method' => 1, 'paid_amount' => 20])->assertOk();
+        $this->postJson('/payments', [
+            'invoice_id' => 1,
+            'payment_method' => 1,
+            'paid_amount' => 20,
+            'transaction_number' => '',
+        ])->assertOk();
         $this->assertDatabaseHas('payments', [
             'student_id' => self::STUDENT_ID,
             'amount_paid' => 20,

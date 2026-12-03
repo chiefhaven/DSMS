@@ -200,6 +200,7 @@ class PaymentController extends Controller
             'paid_amount'    => 'required|numeric|min:1',
             'transaction_number' => [
                 Rule::requiredIf(fn () => $request->payment_method != $cashId),
+                'nullable',
                 'string',
                 'min:1',
                 'max:255',
