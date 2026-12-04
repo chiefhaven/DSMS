@@ -148,7 +148,8 @@ class StudentController extends Controller
 
         $students = $this->readableStudents()->with(['user', 'course', 'fleet', 'invoice', 'classroom', 'trainingLevel'])
             ->when($status === 'unenrolled', function ($query) {
-                $query->whereNull('course_id');
+                $query->whereNull('course_id')
+                    ->where('status', '!=', 'Finished');
             })
             ->when($status === 'active', function ($query) {
                 $query->where(function ($q) {
@@ -174,7 +175,7 @@ class StudentController extends Controller
                 $query->where('trainingLevel_id', $traingingLevel)
                     ->where('status', '!=', 'Finished');
             })
-            ->orderBy('created_at', 'desc');
+            ->orderBy('created_at', 'asc');
 
         // Apply the search filter to the 'fname', 'mname', and 'sname' columns
         if ($search) {

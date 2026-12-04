@@ -603,6 +603,7 @@
                             { data: 'email' },
                             { data: 'trn', className: 'student-trn-cell' }
                         ],
+                        order: [[6, 'asc']],
                         drawCallback: function () {
                             $('.change-status-btn').on('click', function () {
                                 const id = $(this).data('id');

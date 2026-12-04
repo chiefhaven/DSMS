@@ -219,6 +219,13 @@ class StudentPermissionsTest extends TestCase
             'course_id' => 'course-one',
             'created_at' => now(),
         ]);
+        DB::table('students')->insert([
+            'id' => 'finished',
+            'fname' => 'Finished',
+            'status' => 'Finished',
+            'course_id' => null,
+            'created_at' => now(),
+        ]);
         $this->authenticate('financeAdmin');
 
         $response = $this->getJson('/api/students?status=unenrolled')->assertOk();
@@ -227,6 +234,21 @@ class StudentPermissionsTest extends TestCase
             ['car', 'class', 'other'],
             collect($response->json('data'))->pluck('id')->all()
         );
+    }
+
+    public function test_unenrolled_student_default_sort_is_created_at_oldest_first(): void
+    {
+        DB::table('students')->insert([
+            ['id' => 'oldest', 'fname' => 'Oldest', 'status' => 'In progress', 'course_id' => null, 'created_at' => now()->subDays(2)],
+            ['id' => 'newest', 'fname' => 'Newest', 'status' => 'In progress', 'course_id' => null, 'created_at' => now()],
+        ]);
+        $this->authenticate('financeAdmin');
+
+        $response = $this->getJson('/api/students?status=unenrolled')->assertOk();
+        $ids = collect($response->json('data'))->pluck('id')->all();
+
+        $this->assertSame('oldest', $ids[0]);
+        $this->assertTrue(array_search('oldest', $ids) < array_search('newest', $ids));
     }
 
     public function test_student_list_shows_invoice_review_stage_and_enrollment_labels(): void
