@@ -96,14 +96,13 @@ class AdminStudentTicketController extends Controller
                         ? ($user->can('reopen student tickets') || $canManage)
                         : ($user->can('close student tickets') || $canManage);
 
-                    if (!$canAssign && !$canReply && !$canChangeStatus) {
-                        return '';
-                    }
-
                     $actions = '<div class="dropdown d-inline-block">'
                         . '<button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false">'
                         . '<i class="fa fa-angle-down me-1" aria-hidden="true"></i> Actions</button>'
                         . '<div class="dropdown-menu dropdown-menu-end p-2">';
+
+                    $actions .= '<a class="dropdown-item" href="' . e(route('admin.tickets.show', $ticket)) . '">'
+                        . '<i class="fa fa-eye me-2" aria-hidden="true"></i> View</a>';
 
                     if ($canAssign) {
                         $actions .= '<a class="dropdown-item" href="' . e(route('admin.tickets.show', $ticket)) . '#ticket-management">'

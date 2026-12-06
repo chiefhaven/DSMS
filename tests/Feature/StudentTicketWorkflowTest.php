@@ -341,7 +341,7 @@ class StudentTicketWorkflowTest extends TestCase
             'subject' => 'Need help with lessons',
             'status' => 'open',
         ]);
-        StudentTicket::query()->create([
+        $ticket = StudentTicket::query()->create([
             'student_id' => $studentProfile->id,
             'category' => 'general',
             'subject' => 'General question',
@@ -419,7 +419,7 @@ class StudentTicketWorkflowTest extends TestCase
         $viewerRole = Role::create(['name' => 'ticket-summary-viewer', 'guard_name' => 'web']);
         $viewerRole->givePermissionTo('view all student tickets');
         [$viewer] = $this->createUserWithRole('Ticket viewer', 'ticket-summary-viewer');
-        StudentTicket::query()->create([
+        $ticket = StudentTicket::query()->create([
             'student_id' => $studentProfile->id,
             'category' => 'general',
             'subject' => 'Private summary ticket',
@@ -438,7 +438,10 @@ class StudentTicketWorkflowTest extends TestCase
             'length' => 10,
         ]), ['HTTP_X-Requested-With' => 'XMLHttpRequest']);
 
-        $response->assertOk();
+        $response->assertOk()
+            ->assertJsonPath('data.0.subject', 'Private summary ticket');
+        $this->assertStringContainsString('> View</a>', $response->json('data.0.actions'));
+        $this->assertStringContainsString(route('admin.tickets.show', $ticket), $response->json('data.0.actions'));
         $this->assertArrayNotHasKey('ticketSummary', $response->json());
     }
 
