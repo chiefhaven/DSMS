@@ -6,10 +6,12 @@ use App\Models\MaltisLessonRecord;
 use App\Models\ExpenseType;
 use App\Models\ExpenseTypeOption;
 use App\Models\Student;
+use App\Notifications\MaltisLessonApproved;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -223,17 +225,17 @@ class MaltisLessonRecordController extends Controller
                     'created_by' => auth()->id(),
                 ]);
             });
-
-            $record->load(['student', 'creator', 'lessonTypeOption.expenseType']);
-
-            return response()->json([
-                'message' => 'MaLTIS lesson record created.',
-                'record' => $record,
-            ], 201);
         } catch (\Throwable $exception) {
             Storage::disk('local')->delete($proofPath);
             throw $exception;
         }
+
+        $record->load(['student', 'creator', 'lessonTypeOption.expenseType']);
+
+        return response()->json([
+            'message' => 'MaLTIS lesson record created.',
+            'record' => $record,
+        ], 201);
     }
 
     public function update(Request $request, MaltisLessonRecord $record): JsonResponse
@@ -315,6 +317,26 @@ class MaltisLessonRecordController extends Controller
 
             return $lockedRecord;
         });
+
+        $approvedRecord->load(['student.User', 'lessonTypeOption']);
+        $studentUser = $approvedRecord->student?->user;
+        if ($studentUser) {
+            try {
+                $studentUser->notify(new MaltisLessonApproved($approvedRecord));
+            } catch (\Throwable $exception) {
+                Log::error('MaLTIS approval notification failed.', [
+                    'record_id' => $approvedRecord->id,
+                    'student_id' => $approvedRecord->student_id,
+                    'user_id' => $studentUser->id,
+                    'exception' => $exception->getMessage(),
+                ]);
+            }
+        } else {
+            Log::warning('MaLTIS approval notification skipped: student has no linked user.', [
+                'record_id' => $approvedRecord->id,
+                'student_id' => $approvedRecord->student_id,
+            ]);
+        }
 
         return response()->json([
             'message' => 'MaLTIS lesson record approved.',

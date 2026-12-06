@@ -3,8 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Notifications\Channels\SmsChannel;
+use App\Notifications\MaltisLessonApproved;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
@@ -36,6 +40,7 @@ class ExpensePermissionsTest extends TestCase
             $table->string('name');
             $table->string('email')->nullable();
             $table->string('password')->nullable();
+            $table->string('student_id')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
@@ -395,7 +400,17 @@ class ExpensePermissionsTest extends TestCase
         $creatorId = '00000000-0000-4000-8000-000000000011';
         $approverId = '00000000-0000-4000-8000-000000000001';
         $recordId = '00000000-0000-4000-8000-000000000021';
+        $studentId = '00000000-0000-4000-8000-000000000031';
+        $studentUserId = '00000000-0000-4000-8000-000000000042';
+        Notification::fake();
         $this->seedMaltisRecord($recordId, $creatorId);
+        DB::table('users')->insert([
+            'id' => $studentUserId,
+            'name' => 'Jane Doe',
+            'email' => 'jane@example.test',
+            'student_id' => $studentId,
+        ]);
+        $studentUser = User::findOrFail($studentUserId);
         $this->authenticate(Role::findByName('superAdmin', 'web'), $approverId);
 
         $this->getJson("/maltis-lessons/{$recordId}")
@@ -432,7 +447,46 @@ class ExpensePermissionsTest extends TestCase
             'status' => 'approved',
             'approved_by' => $approverId,
         ]);
-        $this->assertNotNull(DB::table('maltis_lesson_records')->where('id', $recordId)->value('approved_at'));
+        $this->assertNotNull(DB::table('maltis_lesson_records')->where('id', $recordId)->value('created_at'));
+        Notification::assertSentTo($studentUser, MaltisLessonApproved::class, function ($notification, $channels) use ($studentUser, $recordId, $studentId) {
+            $databaseData = $notification->toDatabase($studentUser);
+            $mailText = implode(' ', $notification->toMail($studentUser)->introLines);
+
+            return $channels === ['database', SmsChannel::class, 'mail']
+                && $databaseData['type'] === 'maltis_lesson_approved'
+                && $databaseData['maltis_lesson_record_id'] === $recordId
+                && $databaseData['student_id'] === $studentId
+                && str_contains($notification->toSms($studentUser), 'entered.')
+                && str_contains($notification->toSms($studentUser), 'Driving')
+                && str_contains($mailText, 'approved');
+        });
+    }
+
+    public function test_maltis_record_creation_does_not_notify_before_approval(): void
+    {
+        $studentId = '00000000-0000-4000-8000-000000000031';
+        $studentUserId = '00000000-0000-4000-8000-000000000042';
+        $approverId = '00000000-0000-4000-8000-000000000001';
+        Notification::fake();
+        Storage::fake('local');
+        $this->seedMaltisRecord('00000000-0000-4000-8000-000000000027', '00000000-0000-4000-8000-000000000011');
+        DB::table('users')->insert([
+            'id' => $studentUserId,
+            'name' => 'Jane Doe',
+            'email' => 'jane@example.test',
+            'student_id' => $studentId,
+        ]);
+        $this->authenticate(Role::findByName('superAdmin', 'web'), $approverId);
+
+        $response = $this->postJson('/maltis-lessons', [
+            'student_id' => $studentId,
+            'lesson_type_option_id' => '00000000-0000-4000-8000-000000000041',
+            'entered_at' => '2026-12-06T09:00:00',
+            'proof' => UploadedFile::fake()->image('proof.jpg'),
+        ])->assertCreated();
+
+        $response->assertJsonPath('record.student_id', $studentId);
+        Notification::assertNothingSent();
     }
 
     public function test_maltis_approver_can_open_review_without_review_permission(): void
