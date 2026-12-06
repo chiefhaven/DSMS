@@ -25,16 +25,18 @@
                 <form class="mb-5" action="{{ route('expenses.store') }}" method="post" enctype="multipart/form-data" onsubmit="return true;">
                     @csrf
                     <div class="col-12 form-floating mb-4">
-                        <input type="text" class="form-control" id="expense_group_name" name="expense_group_name" v-model="state.expenseGroupName" placeholder="DD MM YY" required>
+                        <input type="text" class="form-control" :class="{'is-invalid': fieldError('expenseGroupName')}" id="expense_group_name" name="expense_group_name" v-model="state.expenseGroupName" @input="clearValidationError('expenseGroupName')" placeholder="DD MM YY" required>
                         <label for="invoice_discount">Booking Date</label>
+                        <div v-if="fieldError('expenseGroupName')" class="invalid-feedback d-block" role="alert">@{{ fieldError('expenseGroupName') }}</div>
                     </div>
                     <div class="col-12 form-floating mb-4">
-                        <select class="form-control" id="expenseGroupType" name="expenseGroupType" v-model="state.expenseGroupType" placeholder="Select expense Type" :disabled="state.isAddingStudent || Object.keys(state.selectedStudents).length != 0">
+                        <select class="form-control" :class="{'is-invalid': fieldError('expenseGroupType')}" id="expenseGroupType" name="expenseGroupType" v-model="state.expenseGroupType" @change="clearValidationError('expenseGroupType')" placeholder="Select expense Type" :disabled="Object.keys(state.selectedStudents).length != 0">
                             <option v-for="option in expenseTypes" :value="option.id">
                                 @{{ option.name }}
                             </option>
                         </select>
                         <label for="expenseGroupType">Group Expense Type</label>
+                        <div v-if="fieldError('expenseGroupType')" class="invalid-feedback d-block" role="alert">@{{ fieldError('expenseGroupType') }}</div>
                     </div>
                     <div class="col-12 form-floating mb-4">
                         <input type="text" class="form-control" id="expense_description" name="expense_description" v-model="state.expenseDescription" placeholder="Enter Expense Description">
@@ -54,15 +56,16 @@
                             id="student"
                             name="student"
                             v-model="state.studentName"
-                            @input="studentSearch()"
+                            :class="{'is-invalid': fieldError('student')}"
+                            @input="studentSearch(); clearValidationError('student')"
                             @blur="onStudentChange($event)"
                             placeholder="Select student"
-                            :disabled="state.isAddingStudent"
                             required>
                         <label for="student" class="text-capitalize">Select student</label>
+                        <div v-if="fieldError('student')" class="invalid-feedback d-block" role="alert">@{{ fieldError('student') }}</div>
                     </div>
                     <div class="col-6 form-floating mb-4">
-                        <select class="form-control" v-if="selectedExpenseType" id="expenseTypesOption" name="expenseTypesOption" v-model="state.expenseTypesOption" placeholder="Select expense Type" :disabled="state.isAddingStudent" required>
+                        <select class="form-control" :class="{'is-invalid': fieldError('expenseTypesOption')}" v-if="selectedExpenseType" id="expenseTypesOption" name="expenseTypesOption" v-model="state.expenseTypesOption" @change="clearValidationError('expenseTypesOption')" placeholder="Select expense Type" required>
                             <option disabled value="">Select option</option>
                             <option
                                 v-for="opt in selectedExpenseType.expense_type_options"
@@ -72,6 +75,7 @@
                             </option>
                         </select>
                         <label for="expenseTypesOption">Expense Type</label>
+                        <div v-if="fieldError('expenseTypesOption')" class="invalid-feedback d-block" role="alert">@{{ fieldError('expenseTypesOption') }}</div>
                     </div>
                 </div>
                 <div class="block-content block-content-full text-end">
@@ -91,6 +95,7 @@
       </x-form-actions>
                 </div>
                 <h2 class="flex-grow-1 fs-5 fw-semibold my-2 my-sm-3 border-lg mb-5">Select students</h2>
+                <div v-if="fieldError('students')" class="text-danger small mb-3" role="alert">@{{ fieldError('students') }}</div>
                 <hr>
                 <div>
                     <table class="table table-striped">
@@ -170,20 +175,43 @@
                 { text: 'AirtelMoney', value: 'AirtelMoney' }
             ])
 
-            var hasError = ref(false)
+            const validationErrors = ref({});
+
+            const fieldError = (field) => {
+                const error = validationErrors.value[field];
+                return Array.isArray(error) ? (error[0] || '') : (error || '');
+            };
+
+            const setValidationError = (field, message) => {
+                validationErrors.value = {
+                    ...validationErrors.value,
+                    [field]: [message]
+                };
+            };
+
+            const clearValidationError = (field) => {
+                const errors = { ...validationErrors.value };
+                delete errors[field];
+                validationErrors.value = errors;
+            };
 
             function addStudentToGroup() {
-                hasError.value = false;
+                clearValidationError('expenseGroupType');
+                clearValidationError('student');
+                clearValidationError('expenseTypesOption');
+
+                if (!state.value.expenseGroupType) {
+                    setValidationError('expenseGroupType', 'Select a group expense type.');
+                    return;
+                }
 
                 if (!state.value.studentName || !state.value.studentId) {
-                    notification('Select a student from the search results', 'error');
-                    hasError.value = true;
+                    setValidationError('student', 'Select a student from the search results.');
                     return;
                 }
 
                 if (!state.value.expenseTypesOption) {
-                    notification('Expense Type must be filled', 'error');
-                    hasError.value = true;
+                    setValidationError('expenseTypesOption', 'Select an expense type.');
                     return;
                 }
 
@@ -192,49 +220,42 @@
                 );
 
                 if (alreadyInList) {
-                    notification('Student already in list', 'error');
+                    setValidationError('student', 'Student already in the list.');
                     return;
                 }
-
-                const studentId = state.value.studentId;
-                const studentName = state.value.studentName;
-                const expenseGroupType = state.value.expenseGroupType;
-                const optionId = state.value.expenseTypesOption;
-                const selectedOption = selectedExpenseType.value?.expense_type_options.find(opt => opt.id === optionId);
 
                 state.value.isAddingStudent = true;
 
                 axios.post('/checkStudent', {
-                    student: studentId,
-                    expenseTypesOption: optionId,
-                    expenseGroupType
+                    student: state.value.studentId,
+                    expenseTypesOption: state.value.expenseTypesOption
                 }).then(response => {
                     const { feedback, message } = response.data;
 
                     if (feedback === "success") {
                         const alreadyExists = state.value.selectedStudents.some(
                             s =>
-                                s.studentId === studentId &&
-                                s.expenseTypesOption === optionId
+                                s.studentId === state.value.studentId &&
+                                s.expenseTypesOption === state.value.expenseTypesOption
                         );
 
                         if (!alreadyExists) {
-                            const optionName = selectedOption?.name || 'Retry adding the student...';
-                            const optionAmount = selectedOption?.amount_per_student || 0;
+                            const optionId = state.value.expenseTypesOption;
+                            const optionName = selectedExpenseType.value?.expense_type_options.find(opt => opt.id === optionId)?.name || 'Retry adding the student...';
+                            const optionAmount = selectedExpenseType.value?.expense_type_options.find(opt => opt.id === optionId)?.amount_per_student || 0;
 
                             state.value.selectedStudents.push({
-                                studentId,
-                                studentName,
+                                studentId: state.value.studentId,
+                                studentName: state.value.studentName,
                                 expenseTypesOption: optionId,
                                 expenseTypesOptionName: optionName,
                                 expenseTypesOptionAmount: optionAmount,
                                 expenses: [{ pivot: { repeat: 0 } }]
                             });
 
-                            if (state.value.studentId === studentId) {
-                                state.value.studentName = '';
-                                state.value.studentId = '';
-                            }
+                            state.value.studentName = '';
+                            state.value.studentId = '';
+                            clearValidationError('students');
                             notification(message, 'success');
                         } else {
                             showAlert('Student already selected.', '', {
@@ -245,7 +266,7 @@
                         }
 
                     } else if (feedback === "alreadyExists") {
-                        return Swal.fire({
+                        Swal.fire({
                             title: 'Student repeating?',
                             text: message,
                             icon: 'warning',
@@ -256,24 +277,21 @@
                         }).then((result) => {
                             if (result.isConfirmed) {
                                 state.value.selectedStudents.push({
-                                    studentId,
-                                    studentName,
-                                    expenseTypesOption: optionId,
-                                    expenseTypesOptionName: selectedOption?.name || 'Retry adding the student...',
-                                    expenseTypesOptionAmount: selectedOption?.amount_per_student || 0,
+                                    studentId: state.value.studentId,
+                                    studentName: state.value.studentName,
+                                    expenseTypesOption: state.value.expenseTypesOption,
                                     expenses: [{ pivot: { repeat: 1 } }]
                                 });
 
-                                if (state.value.studentId === studentId) {
-                                    state.value.studentName = '';
-                                    state.value.studentId = '';
-                                }
+                                state.value.studentName = '';
+                                state.value.studentId = '';
+                                clearValidationError('students');
                                 notification('Student added despite repeat', 'info');
                             }
                         });
 
                     } else {
-                        showAlert('Student can not be selected', message, {
+                        showAlert('Student cannot be selected', message, {
                             toast: false,
                             icon: 'warning',
                             confirmText: 'Ok'
@@ -282,6 +300,15 @@
 
                 }).catch(error => {
                     console.error(error);
+                    if (error.response?.status === 422 && error.response.data?.errors) {
+                        const messages = Object.values(error.response.data.errors).flat();
+                        showAlert('Validation error', messages.join('\n'), {
+                            toast: false,
+                            icon: 'error',
+                            confirmText: 'Close'
+                        });
+                        return;
+                    }
                     showAlert('Error', 'Something went wrong. Please try again.', {
                         toast: false,
                         icon: 'error',
@@ -302,16 +329,21 @@
 
             const saveExpense = async () => {
                 if (Object.keys(state.value.selectedStudents).length == 0) {
-                    showAlert('Can not save', 'Student list must not be empty; add students or cancel the creation.', {
-                        toast: false,
-                        icon: 'error',
-                        confirmText: 'Ok'
-                    });
+                    setValidationError('students', 'Add at least one student before saving.');
+                    return false;
+                }
+
+                clearValidationError('students');
+                clearValidationError('expenseGroupType');
+                clearValidationError('expenseGroupName');
+
+                if (!state.value.expenseGroupType) {
+                    setValidationError('expenseGroupType', 'Select a group expense type.');
                     return false;
                 }
 
                 if (!state.value.expenseGroupName) {
-                    notification('Expense Group Name, must be filled', 'error')
+                    setValidationError('expenseGroupName', 'Booking date is required.');
                     return false;
                 }
 
@@ -330,10 +362,18 @@
                     notification('Expense added successfully, page redirecting...', 'success');
                     window.location.replace(@json(route('expenses.index')));
                 } catch (error) {
-                    notification('An error occurred while saving the expense. Please try again.', 'error');
                     state.value.isSubmitButtonDisabled = false;
                     state.value.isLoading = false;
                     state.value.buttonText = 'Submit';
+                    if (error.response?.status === 422 && error.response.data?.errors) {
+                        const messages = Object.values(error.response.data.errors).flat();
+                        showAlert('Validation error', messages.join('\n'), {
+                            toast: false,
+                            icon: 'error',
+                            confirmText: 'Close'
+                        });
+                        return;
+                    }
                     if (error.response && error.response.data) {
                         console.error('Error response:', error.response.data);
                         showAlert('Error', error.response.data.message || 'An unexpected error occurred.', {
@@ -359,6 +399,8 @@
             }
 
             let selectedStudentLabel = '';
+            let studentSearchSequence = 0;
+            let studentSearchRequest = null;
 
             function studentSearch() {
                 const currentInput = ($('#student').val() || '').trim();
@@ -368,30 +410,56 @@
                 if (selectedStudentLabel && currentInput !== selectedStudentLabel) {
                     selectedStudentLabel = '';
                 }
-                var path = "{{ route('expense-student-search') }}";
+
+                studentSearchSequence++;
+                if (studentSearchRequest) {
+                    studentSearchRequest.abort();
+                    studentSearchRequest = null;
+                }
+            }
+
+            function initializeStudentTypeahead() {
+                const path = "{{ route('expense-student-search') }}";
 
                 $('#student').typeahead({
                     minLength: 2,
                     autoSelect: true,
                     highlight: true,
                     source: function (query, process) {
-                        if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
+                        const normalizedQuery = query.trim();
+                        const requestSequence = ++studentSearchSequence;
+
+                        if (studentSearchRequest) {
+                            studentSearchRequest.abort();
+                        }
+                        if (selectedStudentLabel && normalizedQuery === selectedStudentLabel) {
+                            studentSearchRequest = null;
                             return process([]);
                         }
-                        $.get(path, {
-                            student: query,
+
+                        studentSearchRequest = $.get(path, {
+                            student: normalizedQuery,
                             expenseSelection: true,
                             expenseGroupType: state.value.expenseGroupType
                         })
                             .done(function (data) {
-                                if (data.length === 0) {
-                                    return process([]);
+                                const currentInput = ($('#student').val() || '').trim();
+                                if (requestSequence !== studentSearchSequence || currentInput !== normalizedQuery) {
+                                    return;
                                 }
-                                return process(data);
+                                process(data);
                             })
-                            .fail(function () {
+                            .fail(function (xhr, status) {
+                                if (status === 'abort' || requestSequence !== studentSearchSequence) {
+                                    return;
+                                }
                                 notification('Error fetching student data', 'error');
-                                return process([]);
+                                process([]);
+                            })
+                            .always(function () {
+                                if (requestSequence === studentSearchSequence) {
+                                    studentSearchRequest = null;
+                                }
                             });
                     },
                     updater: function (item) {
@@ -399,8 +467,9 @@
                             selectedStudentLabel = item.name;
                             state.value.studentId = item.id;
                             state.value.studentName = item.name;
+                            clearValidationError('student');
                         } else {
-                            notification('Invalid student selected', 'error');
+                            setValidationError('student', 'Select a valid student from the search results.');
                         }
                         return item.name || '';
                     }
@@ -425,12 +494,14 @@
 
             onMounted(() => {
                 getExpenseTypes();
+                initializeStudentTypeahead();
 
                 $('#expense_group_name').datepicker({
                     format: 'dd/mm/yyyy',
                     autoclose: true,
                     todayHighlight: true
                 }).on('changeDate', function () {
+                    clearValidationError('expenseGroupName');
                     state.value.expenseGroupName = $(this).val();
                 });
 
@@ -494,7 +565,8 @@
                 studentSearch,
                 onStudentChange,
                 state,
-                hasError,
+                fieldError,
+                clearValidationError,
                 paymentMethodOptions,
                 expenseTypes,
                 selectedExpenseType,

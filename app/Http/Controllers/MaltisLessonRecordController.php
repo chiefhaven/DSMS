@@ -6,16 +6,13 @@ use App\Models\MaltisLessonRecord;
 use App\Models\ExpenseType;
 use App\Models\ExpenseTypeOption;
 use App\Models\Student;
-use App\Notifications\MaltisLessonApproved;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Throwable;
 use Yajra\DataTables\Facades\DataTables;
 
 class MaltisLessonRecordController extends Controller
@@ -319,33 +316,8 @@ class MaltisLessonRecordController extends Controller
             return $lockedRecord;
         });
 
-        $approvedRecord->loadMissing('student.User');
-        $studentUser = $approvedRecord->student?->User;
-        if (! $studentUser) {
-            Log::warning('Approved MaLTIS record has no linked student account; notifications were skipped.', [
-                'record_id' => $approvedRecord->id,
-                'student_id' => $approvedRecord->student_id,
-            ]);
-
-            $message = 'MaLTIS lesson record approved, but no linked student account was available for notifications.';
-        } else {
-            try {
-                $studentUser->notify(new MaltisLessonApproved($approvedRecord));
-                $message = 'MaLTIS lesson record approved and student notifications dispatched.';
-            } catch (Throwable $exception) {
-                Log::error('Student notifications failed for approved MaLTIS record.', [
-                    'record_id' => $approvedRecord->id,
-                    'student_id' => $approvedRecord->student_id,
-                    'student_user_id' => $studentUser->id,
-                    'exception' => get_class($exception),
-                ]);
-
-                $message = 'MaLTIS lesson record approved, but one or more student notifications could not be dispatched.';
-            }
-        }
-
         return response()->json([
-            'message' => $message,
+            'message' => 'MaLTIS lesson record approved.',
             'status' => $approvedRecord->status,
             'approved_at' => $approvedRecord->approved_at?->toDateTimeString(),
         ]);

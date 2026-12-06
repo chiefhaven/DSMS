@@ -225,7 +225,6 @@
             const rejectionReason = ref('');
             const rejectionError = ref('');
             let table = null;
-            let studentSearchVersion = 0;
 
             const formatDate = (value) => value
                 ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
@@ -247,7 +246,6 @@
             let selectedStudentLabel = '';
 
             const studentSearch = () => {
-                studentSearchVersion++;
                 const currentInput = ($('#maltis-student').val() || '').trim();
                 if (form.value.student_id && currentInput !== selectedStudentLabel) {
                     form.value.student_id = '';
@@ -256,28 +254,20 @@
                     selectedStudentLabel = '';
                 }
                 formError.value = '';
-            };
-
-            const initializeStudentTypeahead = () => {
                 $('#maltis-student').typeahead({
                     minLength: 2,
                     autoSelect: true,
                     highlight: true,
                     source: (query, process) => {
-                        const requestVersion = ++studentSearchVersion;
                         if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
-                            process([]);
-                            return;
+                            return process([]);
                         }
-
-                        $.get(@json(route('maltis-lessons.student-search')), {
+                        return $.get(@json(route('maltis-lessons.student-search')), {
                             student: query
                         }).done((students) => {
-                            if (requestVersion !== studentSearchVersion) return;
                             formError.value = '';
                             process(students);
-                        }).fail((_request, status) => {
-                            if (requestVersion !== studentSearchVersion || status === 'abort') return;
+                        }).fail(() => {
                             formError.value = 'Unable to search students. Please try again.';
                             process([]);
                         });
@@ -334,7 +324,7 @@
                     return;
                 }
                 if (!form.value.student_id) {
-                    formError.value = 'Select a student from the search results.';
+                    formError.value = 'Select a student.';
                     return;
                 }
 
@@ -554,7 +544,6 @@
             };
 
             onMounted(() => {
-                initializeStudentTypeahead();
                 axios.defaults.headers.common['X-CSRF-TOKEN'] = document
                     .querySelector('meta[name="csrf-token"]')
                     .getAttribute('content');
@@ -655,7 +644,6 @@
             });
 
             onUnmounted(() => {
-                studentSearchVersion++;
                 $('#maltis-lessons-table').off('click', '.js-delete-maltis-record, .js-view-maltis-record, .js-review-maltis-record, .js-edit-maltis-record');
                 if ($.fn.DataTable.isDataTable('#maltis-lessons-table')) {
                     $('#maltis-lessons-table').DataTable().destroy();

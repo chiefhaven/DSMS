@@ -3,11 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Notifications\Channels\SmsChannel;
-use App\Notifications\MaltisLessonApproved;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
@@ -39,7 +36,6 @@ class ExpensePermissionsTest extends TestCase
             $table->string('name');
             $table->string('email')->nullable();
             $table->string('password')->nullable();
-            $table->string('student_id')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
@@ -169,6 +165,17 @@ class ExpensePermissionsTest extends TestCase
         $this->authenticate($reviewer);
         $this->get('/review-expense/00000000-0000-4000-8000-000000000011')->assertOk()->assertSee('@click="approveList"', false);
         $this->postJson('/approveList', [])->assertUnprocessable();
+    }
+
+    public function test_expense_creation_returns_field_errors_for_inline_validation(): void
+    {
+        $role = Role::create(['name' => 'expense-inline-validation', 'guard_name' => 'web']);
+        $role->givePermissionTo('create expenses');
+        $this->authenticate($role);
+
+        $this->postJson('/expenses', [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['expenseGroupName', 'students']);
     }
 
     public function test_approved_expenses_cannot_be_changed_or_deleted(): void
@@ -388,17 +395,7 @@ class ExpensePermissionsTest extends TestCase
         $creatorId = '00000000-0000-4000-8000-000000000011';
         $approverId = '00000000-0000-4000-8000-000000000001';
         $recordId = '00000000-0000-4000-8000-000000000021';
-        $studentId = '00000000-0000-4000-8000-000000000031';
-        $studentUserId = '00000000-0000-4000-8000-000000000042';
-        Notification::fake();
         $this->seedMaltisRecord($recordId, $creatorId);
-        DB::table('users')->insert([
-            'id' => $studentUserId,
-            'name' => 'Jane Doe',
-            'email' => 'jane@example.test',
-            'student_id' => $studentId,
-        ]);
-        $studentUser = User::findOrFail($studentUserId);
         $this->authenticate(Role::findByName('superAdmin', 'web'), $approverId);
 
         $this->getJson("/maltis-lessons/{$recordId}")
@@ -436,16 +433,6 @@ class ExpensePermissionsTest extends TestCase
             'approved_by' => $approverId,
         ]);
         $this->assertNotNull(DB::table('maltis_lesson_records')->where('id', $recordId)->value('approved_at'));
-        Notification::assertSentTo($studentUser, MaltisLessonApproved::class, function ($notification, $channels) use ($studentUser, $recordId, $studentId) {
-            $databaseData = $notification->toDatabase($studentUser);
-
-            return $channels === ['database', SmsChannel::class, 'mail']
-                && $databaseData['type'] === 'maltis_lesson_approved'
-                && $databaseData['maltis_lesson_record_id'] === $recordId
-                && $databaseData['student_id'] === $studentId
-                && str_contains($notification->toSms($studentUser), 'Driving')
-                && str_contains(implode(' ', $notification->toMail($studentUser)->introLines), 'has been approved');
-        });
     }
 
     public function test_maltis_approver_can_open_review_without_review_permission(): void
@@ -600,7 +587,7 @@ class ExpensePermissionsTest extends TestCase
         ]);
     }
 
-    public function test_check_student_trn_message_names_the_selected_expense_type(): void
+    public function test_check_student_requires_an_approved_matching_maltis_record(): void
     {
         $role = Role::create(['name' => 'expense-trn-message-selector', 'guard_name' => 'web']);
         $role->givePermissionTo('create expenses');
@@ -618,8 +605,8 @@ class ExpensePermissionsTest extends TestCase
         });
 
         DB::table('expense_types')->insert([
-            ['id' => 'type-theory', 'name' => 'Theory'],
-            ['id' => 'type-other', 'name' => 'Other'],
+            'id' => 'type-theory',
+            'name' => 'Theory',
         ]);
         DB::table('expense_type_options')->insert([
             ['id' => 'option-theory', 'expense_type_id' => 'type-theory', 'name' => 'Theory I'],
@@ -649,13 +636,14 @@ class ExpensePermissionsTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->postJson('/checkStudent', [
+        $checkStudent = [
             'student' => 'student-unverified',
             'expenseTypesOption' => 'option-theory',
-            'expenseGroupType' => 'type-theory',
-        ])->assertOk()->assertJson([
+        ];
+
+        $this->postJson('/checkStudent', $checkStudent)->assertOk()->assertJson([
             'feedback' => 'error',
-            'message' => 'An approved MaLTIS lesson record for Theory I is required before this student can be added to expenses.',
+            'message' => 'Theory I MaLTIS lessons not entered for Test Unverified, cannot be added to this expense.',
         ]);
 
         DB::table('maltis_lesson_records')
@@ -666,31 +654,14 @@ class ExpensePermissionsTest extends TestCase
                 'approved_at' => null,
             ]);
 
-        $this->postJson('/checkStudent', [
-            'student' => 'student-unverified',
-            'expenseTypesOption' => 'option-theory',
-            'expenseGroupType' => 'type-theory',
-        ])->assertOk()->assertJsonPath('feedback', 'error')
-            ->assertJsonPath('message', 'An approved MaLTIS lesson record for Theory I is required before this student can be added to expenses.');
+        $this->postJson('/checkStudent', $checkStudent)->assertOk()->assertJsonPath('feedback', 'error')
+            ->assertJsonPath('message', 'Theory I MaLTIS lessons not entered for Test Unverified, cannot be added to this expense.');
 
         DB::table('maltis_lesson_records')
             ->where('id', '00000000-0000-4000-8000-000000000057')
             ->update(['status' => 'approved', 'approved_at' => now()]);
 
-        $this->postJson('/checkStudent', [
-            'student' => 'student-unverified',
-            'expenseTypesOption' => 'option-theory',
-            'expenseGroupType' => 'type-other',
-        ])->assertOk()->assertJson([
-            'feedback' => 'error',
-            'message' => 'The selected expense option does not belong to the selected expense type.',
-        ]);
-
-        $this->postJson('/checkStudent', [
-            'student' => 'student-unverified',
-            'expenseTypesOption' => 'option-theory',
-            'expenseGroupType' => 'type-theory',
-        ])->assertOk()->assertJson([
+        $this->postJson('/checkStudent', $checkStudent)->assertOk()->assertJson([
             'feedback' => 'error',
             'message' => 'A verified TRN is required to add this student to Theory expenses.',
         ]);
@@ -744,7 +715,7 @@ class ExpensePermissionsTest extends TestCase
             ]],
         ])->assertUnprocessable()
             ->assertJson([
-                'message' => 'An approved MaLTIS lesson record is required for every student and selected expense option.',
+                'message' => 'Driving lesson MaLTIS lessons for Jane Doe have not been entered. The student cannot be added to this expense; please contact an administrator.',
             ]);
 
         $this->assertDatabaseCount('expenses', 3);
