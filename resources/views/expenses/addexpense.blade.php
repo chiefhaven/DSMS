@@ -245,7 +245,7 @@
                         }
 
                     } else if (feedback === "alreadyExists") {
-                        Swal.fire({
+                        return Swal.fire({
                             title: 'Student repeating?',
                             text: message,
                             icon: 'warning',
