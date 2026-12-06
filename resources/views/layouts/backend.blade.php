@@ -192,9 +192,9 @@
                 @include('/layouts/partials/scan_to_pay_and_sms_balance')
             <!-- END QR Scan Button And SMS Balance -->
 
-            <!-- Notifications Dropdown -->
+            <!-- Notifications -->
                 @include('/layouts/partials/notifications')
-            <!-- END Notifications Dropdown -->
+            <!-- END Notifications -->
 
             <!-- User Dropdown -->
             <div class="dropdown d-inline-block">

@@ -30,20 +30,44 @@
                     class="btn notification-filter"
                     :class="activeFilter === 'all' ? 'btn-primary' : 'btn-alt-secondary'"
                     :aria-pressed="activeFilter === 'all'"
-                    @click="activeFilter = 'all'">
+                    @click="selectReadFilter('all')">
               All <span class="badge rounded-pill ms-1"
                         :class="activeFilter === 'all' ? 'bg-white text-primary' : 'bg-body-light text-muted'">
-                @{{ notifications.length }}
+                @{{ notificationCounts.all }}
               </span>
             </button>
             <button type="button"
                     class="btn notification-filter"
                     :class="activeFilter === 'unread' ? 'btn-primary' : 'btn-alt-secondary'"
                     :aria-pressed="activeFilter === 'unread'"
-                    @click="activeFilter = 'unread'">
+                    @click="selectReadFilter('unread')">
               Unread <span class="badge rounded-pill ms-1"
                            :class="activeFilter === 'unread' ? 'bg-white text-primary' : 'bg-body-light text-muted'">
-                @{{ unreadCount }}
+                @{{ notificationCounts.unread }}
+              </span>
+            </button>
+          </div>
+          <div class="notification-category-filters" role="group" aria-label="Filter by notification category">
+            <button type="button"
+                    class="btn btn-sm notification-category-filter"
+                    :class="activeCategory === 'all' ? 'btn-primary' : 'btn-alt-secondary'"
+                    :aria-pressed="activeCategory === 'all'"
+                    @click="selectCategory('all')">
+              All categories
+                    <span v-if="notificationCounts.unread > 0"
+                          class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger notification-category-badge">
+                @{{ notificationCounts.unread }}
+              </span>
+            </button>
+            <button v-for="category in notificationCategories" :key="category" type="button"
+                    class="btn btn-sm notification-category-filter"
+                    :class="activeCategory === category ? 'btn-primary' : 'btn-alt-secondary'"
+                    :aria-pressed="activeCategory === category"
+                    @click="selectCategory(category)">
+              @{{ category }}
+              <span v-if="notificationCounts[category] > 0"
+                    class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger notification-category-badge">
+                @{{ notificationCounts[category] }}
               </span>
             </button>
           </div>
@@ -62,27 +86,30 @@
           </div>
 
           <div v-else>
-            <div v-if="filteredNotifications.length > 0">
+            <div v-if="groupedNotifications.length > 0">
               <div class="notifications-list" @scroll="loadMoreNotifications">
-                <article v-for="notification in filteredNotifications" :key="notification.id"
-                         class="list-group-item list-group-item-action notification-card"
-                         :class="{ 'is-unread': !notification.read_at }"
-                         @click="markAsRead(notification)">
-                  <div class="notification-card-icon bg-body-light text-primary">
-                    <i class="fa fa-bell" aria-hidden="true"></i>
-                  </div>
-                  <div class="notification-card-copy">
-                    <div class="notification-card-title-row">
-                      <strong>@{{ notification.data.title || 'Notification' }}</strong>
-                      <span v-if="!notification.read_at" class="badge bg-primary notification-card-new">New</span>
+                <section v-for="group in groupedNotifications" :key="group.category" class="notification-category-group">
+                  <h4 class="notification-category-heading">@{{ group.category }}</h4>
+                  <article v-for="notification in group.notifications" :key="notification.id"
+                           class="list-group-item list-group-item-action notification-card"
+                           :class="{ 'is-unread': !notification.read_at }"
+                           @click="markAsRead(notification)">
+                    <div class="notification-card-icon bg-body-light text-primary">
+                      <i class="fa fa-bell" aria-hidden="true"></i>
                     </div>
-                    <p>@{{ notification.data.body || 'You have a new update.' }}</p>
-                    <small>@{{ timeAgo(notification.created_at) }}</small>
-                  </div>
-                  <button type="button" class="btn btn-sm btn-alt-secondary notification-card-open" aria-label="Open notification">
-                    <i class="fa fa-chevron-right" aria-hidden="true"></i>
-                  </button>
-                </article>
+                    <div class="notification-card-copy">
+                      <div class="notification-card-title-row">
+                        <strong>@{{ notification.data.title || 'Notification' }}</strong>
+                        <span v-if="!notification.read_at" class="badge bg-primary notification-card-new">New</span>
+                      </div>
+                      <p>@{{ notification.data.body || 'You have a new update.' }}</p>
+                      <small>@{{ timeAgo(notification.created_at) }}</small>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-alt-secondary notification-card-open" aria-label="Open notification">
+                      <i class="fa fa-chevron-right" aria-hidden="true"></i>
+                    </button>
+                  </article>
+                </section>
 
                 <article v-if="isLoadingMore" v-for="n in 2" :key="`loading-${n}`"
                          class="list-group-item notification-card notification-skeleton-card" aria-hidden="true">
@@ -103,8 +130,8 @@
               <div class="notification-empty-icon bg-body-light text-primary rounded-circle">
                 <i class="fa fa-bell-slash" aria-hidden="true"></i>
               </div>
-              <h2 class="h5 fw-semibold">@{{ activeFilter === 'unread' ? 'No unread notifications' : 'No notifications yet' }}</h2>
-              <p class="text-muted">@{{ activeFilter === 'unread' ? 'You have reviewed all your updates.' : 'New updates will appear here.' }}</p>
+              <h2 class="h5 fw-semibold">@{{ activeFilter === 'unread' ? 'No unread notifications' : activeCategory === 'all' ? 'No notifications yet' : `No ${activeCategory.toLowerCase()} notifications` }}</h2>
+              <p class="text-muted">@{{ activeFilter === 'unread' ? 'You have reviewed all your updates.' : activeCategory === 'all' ? 'New updates will appear here.' : 'Try another category or view all categories.' }}</p>
             </div>
           </div>
         </div>
@@ -118,21 +145,35 @@
             const root = document.getElementById('groupNotifications');
             const loadUrl = root.dataset.loadUrl;
             const readUrl = root.dataset.readUrl;
+            const notificationCategories = @json($notificationCategories);
+            const notificationCounts = @json($notificationCounts);
             const notifications = ref([]);
             const isLoading = ref(false);
             const page = ref(1);
             const allLoaded = ref(false);
             const isLoadingMore = ref(false);
             const activeFilter = ref('all');
+            const activeCategory = ref('all');
+            let latestLoadRequest = 0;
 
             const loadNotifications = async (loadPage = 1) => {
+                const requestId = ++latestLoadRequest;
                 if(loadPage === 1) {
                   isLoading.value = true;
                 } else {
                   isLoadingMore.value = true;
                 }
                 try {
-                  const response = await axios.get(`${loadUrl}?page=${loadPage}`);
+                  const response = await axios.get(loadUrl, {
+                    params: {
+                      page: loadPage,
+                      category: activeCategory.value,
+                      unread: activeFilter.value === 'unread' ? 1 : 0
+                    }
+                  });
+                  if (requestId !== latestLoadRequest) {
+                    return;
+                  }
                   if(loadPage === 1){
                     notifications.value = response.data;
                   } else {
@@ -141,12 +182,40 @@
                   allLoaded.value = response.data.length < 10;
                   page.value = loadPage;
                 } catch (error) {
-                  showError('Failed to load notifications', error.message);
+                  if (requestId === latestLoadRequest) {
+                    showError('Failed to load notifications', error.message);
+                  }
                 } finally {
-                  isLoading.value = false;
-                  isLoadingMore.value = false;
+                  if (requestId === latestLoadRequest) {
+                    isLoading.value = false;
+                    isLoadingMore.value = false;
+                  }
                 }
               };
+
+            const selectCategory = (category) => {
+              if (category === activeCategory.value) {
+                return;
+              }
+
+              activeCategory.value = category;
+              notifications.value = [];
+              page.value = 1;
+              allLoaded.value = false;
+              loadNotifications();
+            };
+
+            const selectReadFilter = (filter) => {
+              if (filter === activeFilter.value) {
+                return;
+              }
+
+              activeFilter.value = filter;
+              notifications.value = [];
+              page.value = 1;
+              allLoaded.value = false;
+              loadNotifications();
+            };
 
             onMounted(() => {
               nextTick(() => loadNotifications());
@@ -200,20 +269,36 @@
                 }
             };
 
-            const unreadCount = computed(() =>
-              notifications.value.filter(notification => !notification.read_at).length
-            );
             const filteredNotifications = computed(() =>
               activeFilter.value === 'unread'
                 ? notifications.value.filter(notification => !notification.read_at)
                 : notifications.value
             );
+            const groupedNotifications = computed(() => {
+              const groups = new Map();
+              filteredNotifications.value.forEach(notification => {
+                const category = notification.category || 'Other';
+                if (!groups.has(category)) {
+                  groups.set(category, []);
+                }
+                groups.get(category).push(notification);
+              });
+
+              return Array.from(groups, ([category, groupedItems]) => ({
+                category,
+                notifications: groupedItems
+              }));
+            });
 
             return {
               notifications,
               activeFilter,
-              unreadCount,
-              filteredNotifications,
+              activeCategory,
+              notificationCategories,
+              notificationCounts,
+              selectCategory,
+              selectReadFilter,
+              groupedNotifications,
               timeAgo,
               markAsRead,
               isLoading,

@@ -11,9 +11,36 @@ use Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class NotificationController extends Controller
 {
+    private const NOTIFICATION_CATEGORY_KEYWORDS = [
+        'Support' => ['ticket'],
+        'Students' => ['student', 'invoice', 'enrollment', 'account', 'trn'],
+        'Expenses' => ['expense'],
+        'Payments' => ['payment'],
+        'Payroll' => ['payroll', 'payslip'],
+        'Attendance' => ['attendance'],
+        'Leave' => ['leave'],
+        'Fleet' => ['fleet', 'vehicle'],
+        'Lessons' => ['lesson', 'schedule'],
+    ];
+
+    private const NOTIFICATION_CATEGORY_DISPLAY_ORDER = [
+        'Students',
+        'Expenses',
+        'Payments',
+        'Payroll',
+        'Attendance',
+        'Leave',
+        'Fleet',
+        'Lessons',
+        'Support',
+        'Other',
+    ];
+
     public function __construct()
     {
         $this->middleware('permission:send balance reminders')->only('balanceSMS');
@@ -26,7 +53,28 @@ class NotificationController extends Controller
      */
     public function index()
     {
-        return view('notifications/notifications');
+        $user = Auth::user();
+
+        return view('notifications/notifications', [
+            'notificationCategories' => self::NOTIFICATION_CATEGORY_DISPLAY_ORDER,
+            'notificationCounts' => $this->notificationCounts($user),
+        ]);
+    }
+
+    private function notificationCounts($user): array
+    {
+        $counts = [
+            'all' => $user->notifications()->count(),
+            'unread' => $user->unreadNotifications()->count(),
+        ];
+
+        foreach (self::NOTIFICATION_CATEGORY_DISPLAY_ORDER as $category) {
+            $query = $user->notifications()->whereNull('read_at');
+            $this->applyNotificationCategoryFilter($query, $category);
+            $counts[$category] = $query->count();
+        }
+
+        return $counts;
     }
 
 
@@ -39,16 +87,31 @@ class NotificationController extends Controller
     {
         $user = Auth::user();
 
-        // Get page number from query params (default 1)
-        $page = $request->query('page', 1);
+        $validated = $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'unread' => ['sometimes', 'boolean'],
+            'category' => ['sometimes', 'string', Rule::in(array_merge(
+                ['all'],
+                array_keys(self::NOTIFICATION_CATEGORY_KEYWORDS),
+                ['Other']
+            ))],
+        ]);
+
+        $page = $validated['page'] ?? 1;
+        $category = $validated['category'] ?? 'all';
 
         // Define how many per page
         $perPage = 10;
 
         // Use the notifications relationship with pagination
-        $notifications = $user->notifications()
-                            ->orderBy('created_at', 'desc')
-                            ->paginate($perPage, ['*'], 'page', $page);
+        $query = $user->notifications()->orderBy('created_at', 'desc');
+        if ($category !== 'all') {
+            $this->applyNotificationCategoryFilter($query, $category);
+        }
+        if (filter_var($validated['unread'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $query->whereNull('read_at');
+        }
+        $notifications = $query->paginate($perPage, ['*'], 'page', $page);
 
         $items = collect($notifications->items())->map(function ($notification) {
             $data = $notification->data;
@@ -57,10 +120,58 @@ class NotificationController extends Controller
                 $notification->data = $data;
             }
 
+            $notification->category = $this->notificationCategory($notification);
+
             return $notification;
         });
 
         return response()->json($items);
+    }
+
+    private function applyNotificationCategoryFilter($query, string $category): void
+    {
+        $excludedKeywords = [];
+
+        foreach (self::NOTIFICATION_CATEGORY_KEYWORDS as $currentCategory => $keywords) {
+            if ($currentCategory === $category) {
+                $query->where(function ($matchesCategory) use ($keywords) {
+                    foreach ($keywords as $keyword) {
+                        $pattern = '%' . $keyword . '%';
+                        $matchesCategory->orWhere('type', 'like', $pattern)
+                            ->orWhere('data->type', 'like', $pattern);
+                    }
+                });
+                break;
+            }
+
+            $excludedKeywords = array_merge($excludedKeywords, $keywords);
+        }
+
+        foreach ($excludedKeywords as $keyword) {
+            $pattern = '%' . $keyword . '%';
+            $query->where(function ($doesNotMatch) use ($pattern) {
+                $doesNotMatch->where('type', 'not like', $pattern)
+                    ->where(function ($dataDoesNotMatch) use ($pattern) {
+                        $dataDoesNotMatch->whereNull('data->type')
+                            ->orWhere('data->type', 'not like', $pattern);
+                    });
+            });
+        }
+
+    }
+
+    private function notificationCategory($notification): string
+    {
+        $data = $notification->data;
+        $source = Str::lower(($data['type'] ?? '') . ' ' . class_basename($notification->type));
+
+        foreach (self::NOTIFICATION_CATEGORY_KEYWORDS as $category => $keywords) {
+            if (Str::contains($source, $keywords)) {
+                return $category;
+            }
+        }
+
+        return 'Other';
     }
 
 

@@ -896,9 +896,45 @@
     white-space: nowrap;
 }
 
+.notification-category-filters {
+    display: flex;
+    flex: 1 0 100%;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 10px 14px 4px 4px;
+}
+
+.notification-category-filter {
+    position: relative;
+    flex: 0 0 auto;
+    margin-right: 4px;
+    white-space: nowrap;
+}
+
+.notification-category-badge {
+    z-index: 1;
+    font-size: 12px;
+    padding: .3em .6em;
+}
+
 .notifications-list {
     max-height: 620px;
     overflow-y: auto;
+}
+
+.notification-category-group + .notification-category-group {
+    border-top: 1px solid #e9ecef;
+}
+
+.notification-category-heading {
+    margin: 0;
+    padding: 10px 20px;
+    background: #f8f9fa;
+    color: #6c757d;
+    font-size: .75rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
 }
 
 .notification-skeleton-card {
