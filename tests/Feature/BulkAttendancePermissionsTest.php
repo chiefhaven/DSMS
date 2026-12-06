@@ -58,6 +58,7 @@ class BulkAttendancePermissionsTest extends TestCase
             $table->string('fname');
             $table->string('mname')->nullable();
             $table->string('sname');
+            $table->string('trn')->nullable();
             $table->string('fleet_id')->nullable();
             $table->string('classroom_id')->nullable();
             $table->string('course_id')->nullable();

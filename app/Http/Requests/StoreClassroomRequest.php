@@ -27,6 +27,7 @@ class StoreClassroomRequest extends FormRequest
             'name' => 'required|string|max:255',
             'description' => 'nullable|string|max:500',
             'location' => 'nullable|string|max:255',
+            'satellite_id' => 'nullable|exists:satellites,id',
             'instructor' => 'required|exists:instructors,id',
         ];
     }

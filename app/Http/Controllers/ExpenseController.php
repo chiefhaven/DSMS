@@ -9,6 +9,7 @@ use App\Models\Administrator;
 use App\Models\expensePayment;
 use App\Models\ExpenseType;
 use App\Models\ExpenseTypeOption;
+use App\Models\MaltisLessonRecord;
 use App\Models\Setting;
 use App\Models\Student;
 use App\Models\User;
@@ -260,7 +261,10 @@ class ExpenseController extends Controller
 
             $this->validate($request, [
                 'expenseGroupName'  => 'required',
-                'students'          => 'required|array|min:1'
+                'expenseGroupType' => 'required|string|exists:expense_types,id',
+                'students'          => 'required|array|min:1',
+                'students.*.studentId' => 'required|string|exists:students,id',
+                'students.*.expenseTypesOption' => 'required|string|exists:expense_type_options,id',
             ], $messages);
         } catch (\Exception $e) {
             \Log::error('Validation failed: ' . $e->getMessage());
@@ -273,6 +277,27 @@ class ExpenseController extends Controller
         try {
             $post = $request->all();
             $students = $post['students'];
+
+            foreach ($students as $data) {
+                $studentId = $data['studentId'];
+                $optionId = $data['expenseTypesOption'];
+                $optionMatchesType = ExpenseTypeOption::query()
+                    ->whereKey($optionId)
+                    ->where('expense_type_id', $post['expenseGroupType'])
+                    ->exists();
+
+                if (! $optionMatchesType) {
+                    return response()->json([
+                        'message' => 'The selected expense option does not belong to the selected expense type.',
+                    ], 422);
+                }
+
+                if (! $this->hasApprovedMaltisRecord($studentId, $optionId)) {
+                    return response()->json([
+                        'message' => 'An approved MaLTIS lesson record is required for every student and selected expense option.',
+                    ], 422);
+                }
+            }
 
             $user = Auth::user();
             $admin = Administrator::findOrFail($user->administrator_id);
@@ -302,7 +327,7 @@ class ExpenseController extends Controller
 
         try {
             foreach ($students as $data) {
-                $student = havenUtils::student($data['studentName']);
+                $student = Student::findOrFail($data['studentId']);
                 $student->expenses()->syncWithoutDetaching([
                     $expense->id => [
                         'expense_type' => $data['expenseTypesOption'],
@@ -559,8 +584,9 @@ class ExpenseController extends Controller
     public function checkStudent(StoreexpenseRequest $request)
     {
         $request->validate([
-            'student' => 'required',
-            'expenseTypesOption' => 'required',
+            'student' => ['required', 'string'],
+            'expenseTypesOption' => ['required', 'string'],
+            'expenseGroupType' => ['nullable', 'string'],
         ]);
 
         $student = Student::with('attendance')->find($request->student);
@@ -580,6 +606,22 @@ class ExpenseController extends Controller
             return response()->json([
                 'feedback' => 'error',
                 'message' => 'Invalid expense type option selected.'
+            ], 200);
+        }
+
+        if ($request->filled('expenseGroupType') && (string) $option->expense_type_id !== (string) $request->input('expenseGroupType')) {
+            return response()->json([
+                'feedback' => 'error',
+                'message' => 'The selected expense option does not belong to the selected expense type.'
+            ], 200);
+        }
+
+        if (! $this->hasApprovedMaltisRecord((string) $student->id, (string) $option->id)) {
+            $optionName = $option->name ?: 'selected option';
+
+            return response()->json([
+                'feedback' => 'error',
+                'message' => "An approved MaLTIS lesson record for {$optionName} is required before this student can be added to expenses."
             ], 200);
         }
 
@@ -678,6 +720,15 @@ class ExpenseController extends Controller
             'message' => 'Student added to list. Remember to click submit after selecting all students.'
         ], 200);
 
+    }
+
+    private function hasApprovedMaltisRecord(string $studentId, string $optionId): bool
+    {
+        return MaltisLessonRecord::query()
+            ->where('student_id', $studentId)
+            ->where('lesson_type_option_id', $optionId)
+            ->where('status', 'approved')
+            ->exists();
     }
 
 
@@ -804,7 +855,14 @@ class ExpenseController extends Controller
                 || ($user->can('access management') && $user->can('manage operations')),
             403
         );
-        $search = $request->get('student');
+        $validated = $request->validate([
+            'student' => ['nullable', 'string', 'max:100'],
+        ]);
+        $search = trim($validated['student'] ?? '');
+        if (mb_strlen($search) < 2) {
+            return response()->json([]);
+        }
+        $searchTerms = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY);
 
         $filterByVerifiedTrn = $expenseAccess
             && $request->boolean('expenseSelection')
@@ -814,32 +872,46 @@ class ExpenseController extends Controller
             abort_unless($user->can('view students'), 403);
             $query = Student::readableBy($user);
         } else {
-            $query = \DB::table('students');
+            $query = Student::query();
         }
 
         $students = $query
             ->whereNotNull('course_id')
             ->where('course_id', '!=', '')
-            ->where(function ($query) use ($search) {
-                $query->where('fname', 'LIKE', "%{$search}%")
-                    ->orWhere('mname', 'LIKE', "%{$search}%")
-                    ->orWhere('sname', 'LIKE', "%{$search}%");
+            ->where(function ($query) use ($searchTerms) {
+                foreach ($searchTerms as $term) {
+                    $query->where(function ($query) use ($term) {
+                        $pattern = "%{$term}%";
+                        $query->where('students.fname', 'LIKE', $pattern)
+                            ->orWhere('students.mname', 'LIKE', $pattern)
+                            ->orWhere('students.sname', 'LIKE', $pattern)
+                            ->orWhere('students.trn', 'LIKE', $pattern);
+                    });
+                }
             })
             ->when($filterByVerifiedTrn, function ($query) {
-                $query->whereNotNull('trn')->whereRaw("TRIM(trn) <> ''");
+                $query->whereNotNull('students.trn')->whereRaw("TRIM(students.trn) <> ''");
             })
-            ->select('id', 'fname', 'mname', 'sname')
-            ->get();
+            ->orderBy('students.fname')
+            ->orderBy('students.mname')
+            ->orderBy('students.sname')
+            ->orderBy('students.id')
+            ->limit(20)
+            ->get(['students.id', 'students.fname', 'students.mname', 'students.sname', 'students.trn']);
 
-        if ($students->isEmpty()) {
-            $dataModified = [];
-        }
-
-        // Format response
         $dataModified = $students->map(function ($student) {
             return [
                 'id' => $student->id,
-                'name' => trim("{$student->fname} {$student->mname} {$student->sname}"),
+                'name' => implode(' ', array_filter(
+                    [$student->fname, $student->mname, $student->sname],
+                    function ($part) {
+                        return $part !== null && trim($part) !== '';
+                    }
+                )),
+                'fname' => $student->fname,
+                'mname' => $student->mname,
+                'sname' => $student->sname,
+                'trn' => $student->trn,
             ];
         });
 

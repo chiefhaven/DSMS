@@ -5,6 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\licenceClass;
 use App\Http\Requests\StorelicenceClassRequest;
 use App\Http\Requests\UpdatelicenceClassRequest;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\View\View;
 
 class LicenceClassController extends Controller
 {
@@ -13,9 +17,16 @@ class LicenceClassController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function index()
+    public function index(): View
     {
-        //
+        $licenceClasses = licenceClass::withCount(['courses', 'fleets'])
+            ->orderBy('class')
+            ->get();
+        $licenceClasses->each(function (licenceClass $licenceClass): void {
+            $licenceClass->setAttribute('is_protected', $licenceClass->isExistingSystemClass());
+        });
+
+        return view('licenceClasses.licenceClasses', compact('licenceClasses'));
     }
 
     /**
@@ -34,9 +45,15 @@ class LicenceClassController extends Controller
      * @param  \App\Http\Requests\StorelicenceClassRequest  $request
      * @return \Illuminate\Http\Response
      */
-    public function store(StorelicenceClassRequest $request)
+    public function store(StorelicenceClassRequest $request): JsonResponse
     {
-        //
+        $licenceClass = licenceClass::create($request->validated())->loadCount(['courses', 'fleets']);
+        $licenceClass->setAttribute('is_protected', false);
+
+        return response()->json([
+            'message' => 'Driving licence class created.',
+            'licence_class' => $licenceClass,
+        ], 201);
     }
 
     /**
@@ -68,9 +85,16 @@ class LicenceClassController extends Controller
      * @param  \App\Models\licenceClass  $licenceClass
      * @return \Illuminate\Http\Response
      */
-    public function update(UpdatelicenceClassRequest $request, licenceClass $licenceClass)
+    public function update(UpdatelicenceClassRequest $request, licenceClass $licenceClass): JsonResponse
     {
-        //
+        $licenceClass->update($request->validated());
+        $licenceClass = $licenceClass->fresh()->loadCount(['courses', 'fleets']);
+        $licenceClass->setAttribute('is_protected', $licenceClass->isExistingSystemClass());
+
+        return response()->json([
+            'message' => 'Driving licence class updated.',
+            'licence_class' => $licenceClass,
+        ]);
     }
 
     /**
@@ -79,8 +103,29 @@ class LicenceClassController extends Controller
      * @param  \App\Models\licenceClass  $licenceClass
      * @return \Illuminate\Http\Response
      */
-    public function destroy(licenceClass $licenceClass)
+    public function destroy(licenceClass $licenceClass): JsonResponse
     {
-        //
+        if ($licenceClass->isExistingSystemClass()) {
+            return response()->json([
+                'message' => 'Existing licence classes B and C1 cannot be deleted.',
+            ], 422);
+        }
+
+        if ($licenceClass->courses()->exists() || $licenceClass->fleets()->exists()) {
+            return response()->json([
+                'message' => 'This licence class is assigned to courses or vehicles and cannot be deleted.',
+            ], 422);
+        }
+
+        if (Schema::hasTable('expense_type_licence_class') &&
+            DB::table('expense_type_licence_class')->where('licence_class_id', $licenceClass->id)->exists()) {
+            return response()->json([
+                'message' => 'This licence class is assigned to expense types and cannot be deleted.',
+            ], 422);
+        }
+
+        $licenceClass->delete();
+
+        return response()->json(['message' => 'Driving licence class deleted.']);
     }
 }

@@ -53,7 +53,7 @@
                     :class="activeCategory === 'all' ? 'btn-primary' : 'btn-alt-secondary'"
                     :aria-pressed="activeCategory === 'all'"
                     @click="selectCategory('all')">
-              All categories
+                      All
                     <span v-if="notificationCounts.unread > 0"
                           class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger notification-category-badge">
                 @{{ notificationCounts.unread }}

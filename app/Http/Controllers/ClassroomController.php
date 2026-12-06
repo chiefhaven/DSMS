@@ -67,6 +67,7 @@ class ClassroomController extends Controller
             'name' => $data['name'],
             'description' => $data['description'] ?? null,
             'location' => $data['location'] ?? null,
+            'satellite_id' => $data['satellite_id'] ?? null,
         ]);
 
         // Assign the instructor to the classroom
@@ -126,6 +127,7 @@ class ClassroomController extends Controller
             'name' => $data['name'],
             'description' => $data['description'] ?? null,
             'location' => $data['location'] ?? null,
+            'satellite_id' => $data['satellite_id'] ?? null,
         ]);
 
         // Find the fleet assigned to the instructor

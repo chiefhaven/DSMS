@@ -26,7 +26,7 @@
             <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mt-2">
                 <div>
                     <h1 class="fs-3 fw-semibold my-2 my-sm-3">
-                        <i class="fa fa-ticket-alt text-primary me-2" aria-hidden="true"></i>{{ $ticket->subject }}
+                        {{ $ticket->subject }}
                     </h1>
                     <div class="d-flex flex-wrap align-items-center gap-2 fs-sm text-muted">
                         <span class="font-monospace">#{{ strtoupper(substr($ticket->id, 0, 8)) }}</span>

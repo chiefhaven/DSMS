@@ -292,23 +292,38 @@
           selectedEvent.value = null;
         };
 
+        let selectedStudentLabel = '';
+
         const searchStudent = () => {
+          const currentInput = ($('#student_id').val() || '').trim();
+          if (studentId.value && currentInput !== selectedStudentLabel) {
+            studentId.value = '';
+          }
+          if (selectedStudentLabel && currentInput !== selectedStudentLabel) {
+            selectedStudentLabel = '';
+          }
+          studentsData.value = [];
           $('#student_id').typeahead({
+            minLength: 2,
+            autoSelect: false,
+            highlight: true,
             source: (query, process) => {
-              return $.get('/attendance-student-search', { search: query }, (data) => {
-
-                if(data.length > 0){
-                    studentsData.value = data;
-                }else{
-                    notification('Student not found, please rephrase', 'error')
-                }
-
+              if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
+                return process([]);
+              }
+              return $.get('/attendance-student-search', { search: query }).done((data) => {
+                studentsData.value = data;
                 return process(data.map(student => student.text));
+              }).fail(() => {
+                studentsData.value = [];
+                notification('Unable to search students. Please try again.', 'error');
+                process([]);
               });
             },
             updater: (selectedName) => {
               const selectedStudent = studentsData.value.find(s => s.text === selectedName);
               if (selectedStudent) {
+                selectedStudentLabel = selectedName;
                 studentId.value = selectedStudent.id;
                 student.value = selectedStudent.text;
                 fetchLessons(selectedStudent.id);

@@ -318,10 +318,6 @@ Route::get("/scan-to-pay", function(){
     return view("expenses.scanToPay");
  })->middleware(['auth', 'permission:record expense payments']);
 
-Route::get("/driving-license-classes", function(){
-    return view("licenceClasses.licenceClasses");
-})->middleware('auth');
-
 require __DIR__.'/student-resources.php';
 require __DIR__.'/operations-resources.php';
 require __DIR__.'/teaching-resources.php';

@@ -167,6 +167,7 @@
             expenseGroupName: '{{ $expense->group }}',
             studentName: '',
             studentId: '',
+            studentRecord: null,
             expenseId: '{{ $expense->id }}',
             expenseTypesOption: '',
             selectedStudents: [],
@@ -219,41 +220,57 @@
             );
         };
 
+        let selectedStudentLabel = '';
+
         const studentSearch = () => {
+        const currentInput = ($('#student').val() || '').trim();
+        if (state.value.studentId && currentInput !== selectedStudentLabel) {
+            state.value.studentId = '';
+            state.value.studentRecord = null;
+        }
+        if (selectedStudentLabel && currentInput !== selectedStudentLabel) {
+            selectedStudentLabel = '';
+        }
         $('#student').typeahead({
             minLength: 2,
             autoSelect: true,
+            highlight: true,
             source: (query, process) =>
-            $.get("{{ route('expense-student-search') }}", {
+            selectedStudentLabel && query.trim() === selectedStudentLabel
+                ? process([])
+                : $.get("{{ route('expense-student-search') }}", {
                 student: query,
                 expenseSelection: true,
                 expenseGroupType: state.value.expenseGroupType
             }).done(data => {
-                if (!data.length) {
-                    const isTrnExpense = selectedExpenseType.value?.name?.trim().toUpperCase() === 'TRN';
-                    notification(isTrnExpense
-                        ? 'Student not found or not enrolled, search another name'
-                        : 'No matching students have a verified TRN for this expense type', 'error');
-                }
                 process(data);
+            }).fail(() => {
+                notification('Error fetching student data', 'error');
+                process([]);
             }),
             updater: item => {
+            if (!item || !item.id) {
+                notification('Select a student from the search results', 'error');
+                return '';
+            }
             state.value.studentId = item.id;
             state.value.studentName = item.name;
+            state.value.studentRecord = item;
+            selectedStudentLabel = item.name;
             return item.name;
             }
         });
         };
 
         const addStudentToGroup = () => {
-            if (!state.value.studentName || !state.value.expenseTypesOption) {
-                Swal.fire('Error', 'Fill student and expense option', 'error');
+            if (!state.value.studentRecord || !state.value.expenseTypesOption) {
+                Swal.fire('Error', 'Select a student and expense option', 'error');
                 return;
             }
 
             const optionId = state.value.expenseTypesOption;
             const option = selectedExpenseType.value?.expense_type_options?.find(opt => opt.id == optionId) || {};
-            const [fname, mname, sname] = state.value.studentName.trim().split(" ");
+            const student = state.value.studentRecord;
 
             if (state.value.selectedStudents.some(s => s.studentId == state.value.studentId)) {
                 Swal.fire('Error', 'Student already in list', 'error');
@@ -266,8 +283,10 @@
             }).then(({ data }) => {
                 const add = (repeat) => {
                 state.value.selectedStudents.push({
-                    studentId: state.value.studentId,
-                    fname, mname, sname,
+                    studentId: student.id,
+                    fname: student.fname,
+                    mname: student.mname,
+                    sname: student.sname,
                     expenseTypesOption: optionId,
                     expenseTypesOptionName: option.name || '',
                     expenseTypesOptionAmount: repeat ? 0 : option.amount_per_student,
@@ -281,6 +300,7 @@
                 });
                 state.value.studentName = '';
                 state.value.studentId = '';
+                state.value.studentRecord = null;
                 state.value.expenseTypesOption = ''; // Clear after add
                 totalAmount();
                 };

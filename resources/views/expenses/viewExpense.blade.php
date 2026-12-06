@@ -384,13 +384,28 @@
                 state.value.studentName = event.target.value;
             }
 
+            let selectedStudentLabel = '';
+
             function studentSearch() {
                 var path = "{{ route('expense-student-search') }}";
                 $('#student').typeahead({
+                    minLength: 2,
+                    autoSelect: true,
+                    highlight: true,
                     source:  function (query, process) {
-                    return $.get(path, { query: query }, function (data) {
-                            return process(data);
-                        });
+                        if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
+                            return process([]);
+                        }
+                        return $.get(path, { student: query })
+                            .done(process)
+                            .fail(() => {
+                                notification('Error fetching student data', 'error');
+                                process([]);
+                            });
+                    },
+                    updater: function (item) {
+                        selectedStudentLabel = item.name;
+                        return item.name;
                     }
                 });
             }

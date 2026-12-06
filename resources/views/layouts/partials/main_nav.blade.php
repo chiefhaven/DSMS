@@ -4,6 +4,7 @@
 
     </script>
     @php
+        $schoolPlaceholderRoles = ['superAdmin', 'admin'];
         $isDashboardActive = request()->routeIs('dashboard.home') || request()->is('/');
         $isStudentTicketsActive = request()->routeIs('student.tickets.*');
         $isAdminTicketsActive = request()->routeIs('admin.tickets.*');
@@ -19,10 +20,14 @@
         $isAllAttendancesActive = request()->is('attendances') || request()->is('attendances/*');
         $isBulkAttendancesActive = request()->is('bulk-attendances*');
 
-        $isSchoolMenuActive = request()->is('classrooms*') || request()->is('courses*') || request()->is('lessons*') || request()->is('driving-license-classes*');
+        $isSchoolMenuActive = request()->is('departments*') || request()->is('training-levels*') || request()->is('satellites*') || request()->is('satelites*') || request()->is('classrooms*') || request()->is('courses*') || request()->is('lessons*') || request()->is('driving-license-classes*');
+        $isDepartmentsActive = request()->is('departments*');
+        $isTrainingLevelsActive = request()->is('training-levels*');
         $isClassroomsActive = request()->is('classrooms*');
         $isCoursesActive = request()->is('courses*');
         $isLessonsActive = request()->is('lessons*');
+        $isMaltisLessonsActive = request()->is('maltis-lessons*');
+        $isSatellitesActive = request()->is('satellites*') || request()->is('satelites*');
         $isDrivingLicenseClassesActive = request()->is('driving-license-classes*');
 
         $isFleetMenuActive = request()->is('fleet*')
@@ -35,7 +40,7 @@
         $isPracticalInstructor = auth()->check()
             && strtolower((string) (auth()->user()->Instructor?->department?->name ?? '')) === 'practical';
 
-        $isExpensesMenuActive = request()->is('expenses*') || request()->is('scan-to-pay*') || request()->is('expense-payments*') || request()->is('expense-types*');
+        $isExpensesMenuActive = request()->is('expenses*') || request()->is('scan-to-pay*') || request()->is('expense-payments*') || request()->is('expense-types*') || request()->is('maltis-lessons*');
         $isAllExpensesActive = request()->routeIs('expenses.index') || request()->is('expenses/*/edit') || request()->is('expenses/*');
         $isAddExpenseActive = request()->routeIs('expenses.create');
         $isScanToPayActive = request()->is('scan-to-pay*');
@@ -135,6 +140,36 @@
             </li>
         @endcanany
 
+        {{-- Expenses --}}
+        @canany(['view expenses', 'create expenses', 'view expense types', 'view expense payments', 'record expense payments', 'create maltis lesson records', 'edit maltis lesson records', 'delete maltis lesson records', 'review maltis lesson records', 'approve maltis lesson records'])
+            <li class="nav-main-item {{ $isExpensesMenuActive ? 'open' : '' }}">
+                <a class="nav-main-link nav-main-link-submenu {{ $isExpensesMenuActive ? 'active' : '' }}" data-toggle="submenu" aria-haspopup="true" aria-expanded="{{ $isExpensesMenuActive ? 'true' : 'false' }}" href="#">
+                    <i class="nav-main-link-icon fa fa-file-invoice-dollar"></i>
+                    <span class="nav-main-link-name">Expenses</span>
+                </a>
+                <ul class="nav-main-submenu">
+                    @can('view expenses')
+                    <li class="nav-main-item"><a class="nav-main-link {{ ($isAllExpensesActive && !$isAddExpenseActive) ? 'active' : '' }}" href="{{ route('expenses.index') }}"><span class="nav-main-link-name">All expenses</span></a></li>
+                    @endcan
+                    @can('create expenses')
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isAddExpenseActive ? 'active' : '' }}" href="{{ route('expenses.create') }}"><span class="nav-main-link-name">Add expense</span></a></li>
+                    @endcan
+                    @can('record expense payments')
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isScanToPayActive ? 'active' : '' }}" href="{{ url('/scan-to-pay') }}"><span class="nav-main-link-name">Scan to pay</span></a></li>
+                    @endcan
+                    @can('view expense payments')
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isExpensePaymentsActive ? 'active' : '' }}" href="{{ url('/expense-payments') }}"><span class="nav-main-link-name">Expense payments</span></a></li>
+                    @endcan
+                    @can('view expense types')
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isExpenseTypesActive ? 'active' : '' }}" href="{{ url('/expense-types') }}"><span class="nav-main-link-name">Expense types</span></a></li>
+                    @endcan
+                    @canany(['create maltis lesson records', 'edit maltis lesson records', 'delete maltis lesson records', 'review maltis lesson records', 'approve maltis lesson records'])
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isMaltisLessonsActive ? 'active' : '' }}" href="{{ route('maltis-lessons.index') }}"><span class="nav-main-link-name">MaLTIS lessons</span></a></li>
+                    @endcanany
+                </ul>
+            </li>
+        @endcanany
+
         {{-- Attendances --}}
         @if (auth()->user()->can('view attendances') || (auth()->user()->can('view bulk attendances') && auth()->user()->can('view students')))
             <li class="nav-main-item {{ $isAttendancesMenuActive ? 'open' : '' }}">
@@ -171,9 +206,6 @@
         @endif
 
         {{-- School --}}
-        @php
-            $schoolPlaceholderRoles = ['superAdmin', 'admin'];
-        @endphp
         @if (auth()->user()->canAny(['view classrooms', 'view courses', 'view lessons']) || auth()->user()->hasAnyRole($schoolPlaceholderRoles))
                 <li class="nav-main-item {{ $isSchoolMenuActive ? 'open' : '' }}">
                     <a class="nav-main-link nav-main-link-submenu {{ $isSchoolMenuActive ? 'active' : '' }}" data-toggle="submenu" aria-haspopup="true" aria-expanded="{{ $isSchoolMenuActive ? 'true' : 'false' }}" href="#">
@@ -182,7 +214,7 @@
                     </a>
                     <ul class="nav-main-submenu">
                         @role($schoolPlaceholderRoles)
-                        <li class="nav-main-item"><a class="nav-main-link" href="{{ url('#') }}"><span class="nav-main-link-name">Departments</span></a></li>
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isDepartmentsActive ? 'active' : '' }}" href="{{ route('departments.index') }}"><span class="nav-main-link-name">Departments</span></a></li>
                         @endrole
                         @can('view classrooms')
                         <li class="nav-main-item"><a class="nav-main-link {{ $isClassroomsActive ? 'active' : '' }}" href="{{ route('classrooms.index') }}"><span class="nav-main-link-name">Classrooms</span></a></li>
@@ -191,13 +223,13 @@
                         <li class="nav-main-item"><a class="nav-main-link {{ $isCoursesActive ? 'active' : '' }}" href="{{ url('/courses') }}"><span class="nav-main-link-name">Courses</span></a></li>
                         @endcan
                         @role($schoolPlaceholderRoles)
-                        <li class="nav-main-item"><a class="nav-main-link" href="{{ url('#') }}"><span class="nav-main-link-name">Training levels</span></a></li>
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isTrainingLevelsActive ? 'active' : '' }}" href="{{ route('training-levels.index') }}"><span class="nav-main-link-name">Training levels</span></a></li>
                         @endrole
                         @can('view lessons')
                         <li class="nav-main-item"><a class="nav-main-link {{ $isLessonsActive ? 'active' : '' }}" href="{{ url('/lessons') }}"><span class="nav-main-link-name">Lessons</span></a></li>
                         @endcan
                         @role($schoolPlaceholderRoles)
-                        <li class="nav-main-item"><a class="nav-main-link" href="{{ url('/#') }}"><span class="nav-main-link-name">Satelites</span></a></li>
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isSatellitesActive ? 'active' : '' }}" href="{{ route('satellites.index') }}"><span class="nav-main-link-name">Satellites</span></a></li>
                         <li class="nav-main-item"><a class="nav-main-link {{ $isDrivingLicenseClassesActive ? 'active' : '' }}" href="{{ url('/driving-license-classes') }}"><span class="nav-main-link-name">Driving license classes</span></a></li>
                         @endrole
                     </ul>
@@ -232,34 +264,6 @@
                     </ul>
                 </li>
         @endif
-
-            {{-- Expenses --}}
-        @canany(['view expenses', 'create expenses', 'view expense types', 'view expense payments', 'record expense payments'])
-            <li class="nav-main-item {{ $isExpensesMenuActive ? 'open' : '' }}">
-                <a class="nav-main-link nav-main-link-submenu {{ $isExpensesMenuActive ? 'active' : '' }}" data-toggle="submenu" aria-haspopup="true" aria-expanded="{{ $isExpensesMenuActive ? 'true' : 'false' }}" href="#">
-                    <i class="nav-main-link-icon fa fa-file-invoice-dollar"></i>
-                    <span class="nav-main-link-name">Expenses</span>
-                </a>
-                <ul class="nav-main-submenu">
-                    @can('view expenses')
-                    <li class="nav-main-item"><a class="nav-main-link {{ ($isAllExpensesActive && !$isAddExpenseActive) ? 'active' : '' }}" href="{{ route('expenses.index') }}"><span class="nav-main-link-name">All expenses</span></a></li>
-                    @endcan
-                    @can('create expenses')
-                        <li class="nav-main-item"><a class="nav-main-link {{ $isAddExpenseActive ? 'active' : '' }}" href="{{ route('expenses.create') }}"><span class="nav-main-link-name">Add expense</span></a></li>
-                    @endcan
-                    @can('record expense payments')
-                        <li class="nav-main-item"><a class="nav-main-link {{ $isScanToPayActive ? 'active' : '' }}" href="{{ url('/scan-to-pay') }}"><span class="nav-main-link-name">Scan to pay</span></a></li>
-                    @endcan
-                    @can('view expense payments')
-                        <li class="nav-main-item"><a class="nav-main-link {{ $isExpensePaymentsActive ? 'active' : '' }}" href="{{ url('/expense-payments') }}"><span class="nav-main-link-name">Expense payments</span></a></li>
-                    @endcan
-                    @can('view expense types')
-                        <li class="nav-main-item"><a class="nav-main-link {{ $isExpenseTypesActive ? 'active' : '' }}" href="{{ url('/expense-types') }}"><span class="nav-main-link-name">Expense types</span></a></li>
-                    @endcan
-
-                </ul>
-            </li>
-        @endcanany
 
         {{-- Users --}}
         @canany(['view roles', 'view instructors', 'view administrators'])

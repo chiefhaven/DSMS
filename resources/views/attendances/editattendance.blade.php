@@ -64,11 +64,31 @@
 
   <script type="text/javascript">
       var path = "{{ route('attendance-student-search') }}";
-      $('#student').typeahead({
+      var selectedStudentLabel = '';
+      var $studentInput = $('#student');
+      $studentInput.on('input.studentAutocomplete', function () {
+          if (this.value.trim() !== selectedStudentLabel) {
+              selectedStudentLabel = '';
+          }
+      });
+      $studentInput.typeahead({
+          minLength: 2,
+          autoSelect: true,
+          highlight: true,
           source:  function (query, process) {
-          return $.get(path, { query: query }, function (data) {
-                  return process(data);
+          if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
+              return process([]);
+          }
+          return $.get(path, { search: query })
+              .done(data => process(data.map(student => student.text)))
+              .fail(() => {
+                  Swal.fire('Error', 'Unable to search students. Please try again.', 'error');
+                  process([]);
               });
+          },
+          updater: function (studentName) {
+              selectedStudentLabel = studentName;
+              return studentName;
           }
       });
   </script>

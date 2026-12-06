@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StorelicenceClassRequest extends FormRequest
 {
@@ -13,7 +14,7 @@ class StorelicenceClassRequest extends FormRequest
      */
     public function authorize()
     {
-        return false;
+        return true;
     }
 
     /**
@@ -24,7 +25,8 @@ class StorelicenceClassRequest extends FormRequest
     public function rules()
     {
         return [
-            //
+            'class' => ['required', 'string', 'max:255', Rule::unique('licence_classes', 'class')],
+            'description' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

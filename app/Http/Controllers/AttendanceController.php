@@ -410,11 +410,16 @@ class AttendanceController extends Controller
 
     public function autocompletestudentSearch(Request $request)
     {
-        $data = $request->validate(['search' => ['required', 'string', 'max:50']]);
+        $data = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $search = trim($data['search'] ?? '');
+        if (mb_strlen($search) < 2) {
+            return response()->json([]);
+        }
+        $searchTerms = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY);
+
         $query = Student::readableBy(Auth::user())->with('user')
             ->where('status', '!=', 'Finished');
         try {
-            $term = '%' . addcslashes($data['search'], '%_\\') . '%';
             if ($this->isInstructor() && !Auth::user()->can('view all students')) {
                 $id = Auth::user()->instructor_id;
                 $department = strtolower(Auth::user()->instructor?->department?->name ?? '');
@@ -430,21 +435,34 @@ class AttendanceController extends Controller
                 }
             }
 
-            $students = $query->where(function ($q) use ($term) {
-                $q->where('fname', 'like', $term)
-                    ->orWhere('mname', 'like', $term)
-                    ->orWhere('sname', 'like', $term)
-                    ->orWhere('phone', 'like', $term)
-                    ->orWhere('trn', 'like', $term)
-                    ->orWhereHas('user', fn ($u) => $u->where('email', 'like', $term));
-            })->orderBy('fname')->limit(50)->get();
+            $students = $query->where(function ($query) use ($searchTerms) {
+                foreach ($searchTerms as $searchTerm) {
+                    $term = '%' . addcslashes($searchTerm, '%_\\') . '%';
+                    $query->where(function ($termQuery) use ($term) {
+                        $termQuery->where('fname', 'like', $term)
+                            ->orWhere('mname', 'like', $term)
+                            ->orWhere('sname', 'like', $term)
+                            ->orWhere('phone', 'like', $term)
+                            ->orWhere('trn', 'like', $term)
+                            ->orWhereHas('user', fn ($userQuery) => $userQuery->where('email', 'like', $term));
+                    });
+                }
+            })->orderBy('fname')
+                ->orderBy('mname')
+                ->orderBy('sname')
+                ->orderBy('id')
+                ->limit(50)
+                ->get();
 
             return response()->json($students->map(function ($student) {
-                $name = trim(implode(' ', array_filter([$student->fname, $student->mname, $student->sname])));
+                $name = implode(' ', array_filter(
+                    [$student->fname, $student->mname, $student->sname],
+                    fn ($part) => $part !== null && trim($part) !== ''
+                ));
                 return [
                     'id' => $student->id,
                     'text' => $name,
-                    'display' => "{$name} (TRN: {$student->trn})",
+                    'display' => trim($name . ($student->trn ? " (TRN: {$student->trn})" : '')),
                     'email' => $student->user?->email,
                     'phone' => $student->phone,
                     'trn' => $student->trn,

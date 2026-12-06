@@ -82,6 +82,26 @@ class NotificationGroupingTest extends TestCase
                 'created_at' => now()->subMinutes(3),
                 'updated_at' => now()->subMinutes(3),
             ],
+            [
+                'id' => '00000000-0000-4000-8000-000000000005',
+                'type' => 'App\\Notifications\\MaltisLessonRecordNotification',
+                'notifiable_type' => User::class,
+                'notifiable_id' => $user->id,
+                'data' => json_encode(['title' => 'MaLTIS lesson awaiting review']),
+                'read_at' => null,
+                'created_at' => now()->subMinutes(4),
+                'updated_at' => now()->subMinutes(4),
+            ],
+            [
+                'id' => '00000000-0000-4000-8000-000000000006',
+                'type' => 'App\\Notifications\\WorkflowNotification',
+                'notifiable_type' => User::class,
+                'notifiable_id' => $user->id,
+                'data' => json_encode(['title' => 'MaLTIS lesson approved', 'type' => 'maltis_lesson_approved']),
+                'read_at' => now(),
+                'created_at' => now()->subMinutes(5),
+                'updated_at' => now()->subMinutes(5),
+            ],
         ]);
         $newerStudentNotifications = [];
         for ($index = 0; $index < 10; $index++) {
@@ -117,13 +137,24 @@ class NotificationGroupingTest extends TestCase
         $unreadPaymentResponse = $this->getJson('/load-notifications?category=Payments&unread=1')->assertOk();
         $this->assertCount(1, $unreadPaymentResponse->json());
 
+        $maltisResponse = $this->getJson('/load-notifications?category=MaLTIS%20Lesson')->assertOk();
+        $this->assertCount(2, $maltisResponse->json());
+        $this->assertSame(
+            ['MaLTIS Lesson'],
+            collect($maltisResponse->json())->pluck('category')->unique()->all()
+        );
+        $unreadMaltisResponse = $this->getJson('/load-notifications?category=MaLTIS%20Lesson&unread=1')
+            ->assertOk();
+        $this->assertCount(1, $unreadMaltisResponse->json());
+
         $view = app(NotificationController::class)->index();
         $counts = $view->getData()['notificationCounts'];
-        $this->assertSame(14, $counts['all']);
-        $this->assertSame(13, $counts['unread']);
+        $this->assertSame(16, $counts['all']);
+        $this->assertSame(14, $counts['unread']);
         $this->assertSame(10, $counts['Students']);
         $this->assertSame(1, $counts['Expenses']);
         $this->assertSame(1, $counts['Payments']);
         $this->assertSame(1, $counts['Support']);
+        $this->assertSame(1, $counts['MaLTIS Lesson']);
     }
 }

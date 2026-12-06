@@ -326,20 +326,31 @@
                 }
             }
 
+            let selectedStudentLabel = '';
+
             function studentSearch() {
+                const currentInput = ($('#student').val() || '').trim();
+                if (state.value.studentId && currentInput !== selectedStudentLabel) {
+                    state.value.studentId = '';
+                }
+                if (selectedStudentLabel && currentInput !== selectedStudentLabel) {
+                    selectedStudentLabel = '';
+                }
                 var path = "{{ route('expense-student-search') }}";
-                NProgress.start();
 
                 $('#student').typeahead({
                     minLength: 2,
                     autoSelect: true,
                     highlight: true,
                     source: function (query, process) {
+                        if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
+                            return process([]);
+                        }
+                        NProgress.start();
                         $.get(path, { student: query })
                             .done(function (data) {
                                 NProgress.done();
                                 if (data.length === 0) {
-                                    notification('Student not found or not enrolled, search another name', 'error');
                                     return process([]);
                                 }
                                 return process(data);
@@ -352,6 +363,7 @@
                     },
                     updater: function (item) {
                         if (item && item.id) {
+                            selectedStudentLabel = item.name;
                             state.value.studentId = item.id;
                             state.value.studentName = item.name;
 

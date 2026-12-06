@@ -13,6 +13,16 @@ class licenceClass extends Model
 {
     use HasFactory, HasUuids, LogsActivity;
 
+    protected $keyType = 'string';
+    public $incrementing = false;
+
+    protected $fillable = ['class', 'description'];
+
+    public function isExistingSystemClass(): bool
+    {
+        return in_array(strtoupper(trim($this->class)), ['B', 'C1'], true);
+    }
+
     public function fleets()
     {
         return $this->hasMany(Fleet::class);

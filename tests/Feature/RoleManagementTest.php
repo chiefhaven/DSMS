@@ -80,6 +80,36 @@ class RoleManagementTest extends TestCase
         }
     }
 
+    public function test_maltis_permissions_are_seeded_for_admins_and_grouped_in_role_form(): void
+    {
+        $superAdmin = Role::create(['name' => 'superAdmin', 'guard_name' => 'web']);
+        $admin = Role::create(['name' => 'admin', 'guard_name' => 'web']);
+        $other = Role::create(['name' => 'maltis-reviewer', 'guard_name' => 'web']);
+        $migration = require base_path('database/migrations/2026_12_06_214000_seed_maltis_lesson_permissions.php');
+        $migration->up();
+        $migration->up();
+        $admin->revokePermissionTo('delete maltis lesson records');
+        $deletePermissionMigration = require base_path('database/migrations/2026_12_06_223000_add_maltis_delete_permission.php');
+        $deletePermissionMigration->up();
+        $deletePermissionMigration->up();
+
+        $permissions = [
+            'create maltis lesson records',
+            'edit maltis lesson records',
+            'delete maltis lesson records',
+            'review maltis lesson records',
+            'approve maltis lesson records',
+        ];
+        foreach ($permissions as $permission) {
+            $this->assertTrue($superAdmin->fresh()->hasPermissionTo($permission));
+            $this->assertTrue($admin->fresh()->hasPermissionTo($permission));
+            $this->assertFalse($other->fresh()->hasPermissionTo($permission));
+        }
+
+        $groups = app(RoleController::class)->create()->getData()['permissionGroups'];
+        $this->assertEqualsCanonicalizing($permissions, $groups->get('MaLTIS lessons')->values()->all());
+    }
+
     public function test_role_viewer_cannot_change_roles(): void
     {
         (require base_path('database/migrations/2026_11_12_000100_seed_role_action_permissions.php'))->up();
@@ -120,9 +150,20 @@ class RoleManagementTest extends TestCase
             'attendanceSummary' => 'permission:download attendance reports',
             'invoice-settings.update' => 'permission:edit invoice settings',
             'invoicesettings-update' => 'permission:edit invoice settings',
+            'maltis-lessons.store' => 'permission:create maltis lesson records',
+            'maltis-lessons.update' => 'permission:edit maltis lesson records',
+            'maltis-lessons.review' => 'permission:review maltis lesson records|approve maltis lesson records',
+            'maltis-lessons.mark-reviewed' => 'permission:review maltis lesson records',
+            'maltis-lessons.approve' => 'permission:approve maltis lesson records',
+            'maltis-lessons.reject' => 'permission:review maltis lesson records|approve maltis lesson records',
+            'maltis-lessons.destroy' => 'permission:delete maltis lesson records',
         ] as $name => $permission) {
             $this->assertContains($permission, $routes->getByName($name)->gatherMiddleware(), $name);
         }
+        $this->assertContains(
+            'permission:create maltis lesson records|edit maltis lesson records|delete maltis lesson records|review maltis lesson records|approve maltis lesson records',
+            $routes->getByName('maltis-lessons.index')->gatherMiddleware()
+        );
 
         foreach ([
             '/bulk-attendances' => 'permission:view bulk attendances',
@@ -212,6 +253,16 @@ class RoleManagementTest extends TestCase
         $this->assertTrue(Role::findByName('instructor')->hasPermissionTo('manage operations'));
         $this->assertTrue(Role::findByName('student')->hasPermissionTo('access portal'));
         $this->assertTrue(Role::findByName('superAdmin')->hasPermissionTo('manage system'));
+        $admin = Role::findByName('admin');
+        foreach ([
+            'create maltis lesson records',
+            'edit maltis lesson records',
+            'delete maltis lesson records',
+            'review maltis lesson records',
+            'approve maltis lesson records',
+        ] as $permission) {
+            $this->assertTrue($admin->hasPermissionTo($permission));
+        }
 
         foreach ([
             'view hr departments',
@@ -243,6 +294,8 @@ class RoleManagementTest extends TestCase
         }
         $this->assertContains('view all students', $groups->get('Students')->all());
         $this->assertContains('approve student TRN', $groups->get('Students')->all());
+        $this->assertContains('create maltis lesson records', $groups->get('MaLTIS lessons')->all());
+        $this->assertContains('delete maltis lesson records', $groups->get('MaLTIS lessons')->all());
         $this->assertContains('view bulk attendances', $groups->get('Attendance')->all());
         $this->assertContains('view payroll', $groups->get('HR & Payroll')->all());
         $this->assertContains('view leaves', $groups->get('HR & Payroll')->all());

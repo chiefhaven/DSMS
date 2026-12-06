@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateTrainingLevelRequest extends FormRequest
 {
@@ -13,7 +14,7 @@ class UpdateTrainingLevelRequest extends FormRequest
      */
     public function authorize()
     {
-        return false;
+        return true;
     }
 
     /**
@@ -24,7 +25,16 @@ class UpdateTrainingLevelRequest extends FormRequest
     public function rules()
     {
         return [
-            //
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('training_levels', 'name')
+                    ->ignore($this->route('trainingLevel'))
+                    ->where(function ($query) {
+                        $query->whereNull('deleted_at');
+                    }),
+            ],
         ];
     }
 }

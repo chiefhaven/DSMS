@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Notifications\Channels\SmsChannel;
+use App\Notifications\MaltisLessonApproved;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -28,7 +32,17 @@ class ExpensePermissionsTest extends TestCase
         }
         (require base_path('database/migrations/2026_11_11_120000_seed_access_permissions.php'))->up();
         (require base_path('database/migrations/2026_11_12_001000_seed_expense_permissions.php'))->up();
+        (require base_path('database/migrations/2026_12_06_214000_seed_maltis_lesson_permissions.php'))->up();
         Schema::create('settings', fn (Blueprint $table) => $table->id());
+        Schema::create('users', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->string('name');
+            $table->string('email')->nullable();
+            $table->string('password')->nullable();
+            $table->string('student_id')->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
         Schema::create('administrators', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('fname');
@@ -52,10 +66,12 @@ class ExpensePermissionsTest extends TestCase
         Schema::create('expense_types', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('name');
+            $table->boolean('is_active')->default(true);
         });
         Schema::create('expense_type_options', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('expense_type_id');
+            $table->string('name')->nullable();
         });
         Schema::create('students', function (Blueprint $table) {
             $table->string('id')->primary();
@@ -94,6 +110,11 @@ class ExpensePermissionsTest extends TestCase
             ['student_id' => 'student-1', 'expense_id' => '00000000-0000-4000-8000-000000000011'],
             ['student_id' => 'student-1', 'expense_id' => '00000000-0000-4000-8000-000000000012'],
         ]);
+        (require base_path('database/migrations/2026_12_06_190500_create_maltis_lesson_records_table.php'))->up();
+        (require base_path('database/migrations/2026_12_06_191900_add_expense_option_to_maltis_lesson_records.php'))->up();
+        (require base_path('database/migrations/2026_12_06_213800_add_approval_workflow_to_maltis_lesson_records.php'))->up();
+        (require base_path('database/migrations/2026_12_06_230500_add_rejection_details_to_maltis_lesson_records.php'))->up();
+        (require base_path('database/migrations/2026_12_06_233000_add_review_stage_to_maltis_lesson_records.php'))->up();
     }
 
     public function test_reader_can_view_but_not_mutate_or_review_expenses(): void
@@ -234,6 +255,351 @@ class ExpensePermissionsTest extends TestCase
         $this->assertContains('student-unverified', array_column($trnResults, 'id'));
     }
 
+    public function test_expense_student_search_supports_trn_caps_results_and_ignores_deleted_students(): void
+    {
+        $role = Role::create(['name' => 'expense-student-search', 'guard_name' => 'web']);
+        $role->givePermissionTo('create expenses');
+        $this->authenticate($role);
+
+        $students = [];
+        for ($index = 1; $index <= 21; $index++) {
+            $students[] = [
+                'id' => 'search-student-'.$index,
+                'course_id' => 'course-1',
+                'fname' => 'Student',
+                'sname' => 'Search '.$index,
+                'trn' => 'TRN-'.str_pad((string) $index, 3, '0', STR_PAD_LEFT),
+                'deleted_at' => $index === 21 ? now() : null,
+            ];
+        }
+        DB::table('students')->insert($students);
+
+        $this->getJson('/expense-student-search?student=T')
+            ->assertOk()
+            ->assertExactJson([]);
+
+        $results = $this->getJson('/expense-student-search?student=TRN-')
+            ->assertOk()
+            ->json();
+
+        $this->assertCount(20, $results);
+        $this->assertContains('TRN-001', array_column($results, 'trn'));
+        $this->assertNotContains('search-student-21', array_column($results, 'id'));
+        $this->assertSame(
+            array_column($results, 'id'),
+            collect($results)->sortBy('name')->pluck('id')->values()->all()
+        );
+    }
+
+    public function test_expense_student_search_matches_name_parts_when_query_contains_spaces(): void
+    {
+        $role = Role::create(['name' => 'expense-spaced-student-search', 'guard_name' => 'web']);
+        $role->givePermissionTo('create expenses');
+        $this->authenticate($role);
+
+        DB::table('students')->insert([
+            'id' => 'student-no-middle-name',
+            'course_id' => 'course-1',
+            'fname' => 'Jane',
+            'sname' => 'Doe',
+        ]);
+
+        $this->getJson('/expense-student-search?student='.urlencode('Jane Doe'))
+            ->assertOk()
+            ->assertJsonPath('0.id', 'student-no-middle-name')
+            ->assertJsonPath('0.name', 'Jane Doe')
+            ->assertJsonPath('0.fname', 'Jane')
+            ->assertJsonPath('0.mname', null)
+            ->assertJsonPath('0.sname', 'Doe');
+
+        $this->getJson('/expense-student-search?student='.urlencode('Jane Nobody'))
+            ->assertOk()
+            ->assertExactJson([]);
+    }
+
+    public function test_maltis_student_search_matches_name_parts_when_query_contains_spaces(): void
+    {
+        $this->authenticate(Role::findByName('superAdmin', 'web'));
+
+        DB::table('students')->insert([
+            'id' => 'maltis-student-no-middle-name',
+            'course_id' => 'course-1',
+            'fname' => 'Jane',
+            'sname' => 'Doe',
+        ]);
+
+        $this->getJson('/maltis-lessons/student-search?student='.urlencode('Jane Doe'))
+            ->assertOk()
+            ->assertJsonPath('0.id', 'maltis-student-no-middle-name')
+            ->assertJsonPath('0.name', 'Jane Doe');
+
+        $this->getJson('/maltis-lessons/student-search?student=J')
+            ->assertOk()
+            ->assertExactJson([]);
+    }
+
+    public function test_maltis_actions_require_their_assigned_role_permissions(): void
+    {
+        $creatorId = '00000000-0000-4000-8000-000000000011';
+        $recordId = '00000000-0000-4000-8000-000000000025';
+        $this->seedMaltisRecord($recordId, $creatorId);
+
+        $reader = Role::create(['name' => 'maltis-reader', 'guard_name' => 'web']);
+        $reader->givePermissionTo('access management');
+        $this->authenticate($reader);
+        $deniedResponses = [
+            $this->postJson('/maltis-lessons', []),
+            $this->putJson("/maltis-lessons/{$recordId}", []),
+            $this->getJson("/maltis-lessons/{$recordId}/review"),
+            $this->postJson("/maltis-lessons/{$recordId}/approve"),
+            $this->deleteJson("/maltis-lessons/{$recordId}"),
+        ];
+        foreach ($deniedResponses as $response) {
+            $this->assertContains($response->getStatusCode(), [403, 404]);
+        }
+
+        $reviewer = Role::create(['name' => 'maltis-reviewer', 'guard_name' => 'web']);
+        $reviewer->givePermissionTo(['access management', 'review maltis lesson records']);
+        $this->authenticate($reviewer);
+        $this->getJson("/maltis-lessons/{$recordId}/review")->assertOk();
+        $this->assertContains(
+            $this->postJson("/maltis-lessons/{$recordId}/approve")->getStatusCode(),
+            [403, 404]
+        );
+    }
+
+    public function test_maltis_delete_permission_controls_record_deletion(): void
+    {
+        $recordId = '00000000-0000-4000-8000-000000000026';
+        $this->seedMaltisRecord($recordId, '00000000-0000-4000-8000-000000000011');
+        Storage::fake('local');
+        Storage::disk('local')->put('maltis-lessons/original.jpg', 'proof');
+
+        $role = Role::create(['name' => 'maltis-delete-manager', 'guard_name' => 'web']);
+        $role->givePermissionTo('delete maltis lesson records');
+        $this->authenticate($role);
+
+        $this->deleteJson("/maltis-lessons/{$recordId}")->assertOk();
+        $this->assertSoftDeleted('maltis_lesson_records', ['id' => $recordId]);
+    }
+
+    public function test_maltis_record_can_be_reviewed_and_approved_by_another_user(): void
+    {
+        $creatorId = '00000000-0000-4000-8000-000000000011';
+        $approverId = '00000000-0000-4000-8000-000000000001';
+        $recordId = '00000000-0000-4000-8000-000000000021';
+        $studentId = '00000000-0000-4000-8000-000000000031';
+        $studentUserId = '00000000-0000-4000-8000-000000000042';
+        Notification::fake();
+        $this->seedMaltisRecord($recordId, $creatorId);
+        DB::table('users')->insert([
+            'id' => $studentUserId,
+            'name' => 'Jane Doe',
+            'email' => 'jane@example.test',
+            'student_id' => $studentId,
+        ]);
+        $studentUser = User::findOrFail($studentUserId);
+        $this->authenticate(Role::findByName('superAdmin', 'web'), $approverId);
+
+        $this->getJson("/maltis-lessons/{$recordId}")
+            ->assertOk()
+            ->assertJsonPath('status', 'pending')
+            ->assertJsonPath('can_review', true)
+            ->assertJsonPath('can_approve', false);
+
+        $this->postJson("/maltis-lessons/{$recordId}/review")
+            ->assertOk()
+            ->assertJsonPath('status', 'reviewed');
+        $this->assertDatabaseHas('maltis_lesson_records', [
+            'id' => $recordId,
+            'status' => 'reviewed',
+            'reviewed_by' => $approverId,
+        ]);
+        $this->assertNotNull(DB::table('maltis_lesson_records')->where('id', $recordId)->value('reviewed_at'));
+        $this->putJson("/maltis-lessons/{$recordId}", [
+            'student_id' => '00000000-0000-4000-8000-000000000031',
+            'lesson_type_option_id' => '00000000-0000-4000-8000-000000000041',
+            'entered_at' => '2026-12-06 09:30:00',
+            'notes' => 'changed',
+        ])->assertStatus(409);
+        $this->deleteJson("/maltis-lessons/{$recordId}")->assertStatus(409);
+
+        $this->getJson("/maltis-lessons/{$recordId}")
+            ->assertOk()
+            ->assertJsonPath('can_approve', true);
+        $this->postJson("/maltis-lessons/{$recordId}/approve")
+            ->assertOk()
+            ->assertJsonPath('status', 'approved');
+        $this->assertDatabaseHas('maltis_lesson_records', [
+            'id' => $recordId,
+            'status' => 'approved',
+            'approved_by' => $approverId,
+        ]);
+        $this->assertNotNull(DB::table('maltis_lesson_records')->where('id', $recordId)->value('approved_at'));
+        Notification::assertSentTo($studentUser, MaltisLessonApproved::class, function ($notification, $channels) use ($studentUser, $recordId, $studentId) {
+            $databaseData = $notification->toDatabase($studentUser);
+
+            return $channels === ['database', SmsChannel::class, 'mail']
+                && $databaseData['type'] === 'maltis_lesson_approved'
+                && $databaseData['maltis_lesson_record_id'] === $recordId
+                && $databaseData['student_id'] === $studentId
+                && str_contains($notification->toSms($studentUser), 'Driving')
+                && str_contains(implode(' ', $notification->toMail($studentUser)->introLines), 'has been approved');
+        });
+    }
+
+    public function test_maltis_approver_can_open_review_without_review_permission(): void
+    {
+        $recordId = '00000000-0000-4000-8000-000000000032';
+        $this->seedMaltisRecord($recordId, '00000000-0000-4000-8000-000000000011');
+        $role = Role::create(['name' => 'maltis-approver-only', 'guard_name' => 'web']);
+        $role->givePermissionTo('approve maltis lesson records');
+        $this->authenticate(Role::findByName('superAdmin', 'web'));
+        $this->postJson("/maltis-lessons/{$recordId}/review")->assertOk();
+        $this->authenticate($role);
+
+        $this->getJson("/maltis-lessons/{$recordId}/review")
+            ->assertOk()
+            ->assertJsonPath('can_approve', true);
+    }
+
+    public function test_maltis_record_creator_cannot_approve_their_own_record(): void
+    {
+        $creatorId = '00000000-0000-4000-8000-000000000001';
+        $recordId = '00000000-0000-4000-8000-000000000022';
+        $this->seedMaltisRecord($recordId, $creatorId);
+        $role = Role::create(['name' => 'maltis-approver-no-self-approve', 'guard_name' => 'web']);
+        $role->givePermissionTo(['approve maltis lesson records', 'review maltis lesson records']);
+        $this->authenticate($role, $creatorId);
+        $this->postJson("/maltis-lessons/{$recordId}/review")->assertOk();
+
+        $this->postJson("/maltis-lessons/{$recordId}/approve")->assertForbidden();
+        $this->assertDatabaseHas('maltis_lesson_records', ['id' => $recordId, 'status' => 'reviewed']);
+    }
+
+    public function test_super_admin_can_review_and_approve_their_own_maltis_records(): void
+    {
+        $creatorId = '00000000-0000-4000-8000-000000000001';
+        $approvedRecordId = '00000000-0000-4000-8000-000000000029';
+        $this->seedMaltisRecord($approvedRecordId, $creatorId);
+        $this->authenticate(Role::findByName('superAdmin', 'web'), $creatorId);
+
+        $this->getJson("/maltis-lessons/{$approvedRecordId}/review")
+            ->assertOk()
+            ->assertJsonPath('can_review', true)
+            ->assertJsonPath('can_approve', false)
+            ->assertJsonPath('can_reject', false);
+        $this->postJson("/maltis-lessons/{$approvedRecordId}/review")
+            ->assertOk()
+            ->assertJsonPath('status', 'reviewed');
+        $this->getJson("/maltis-lessons/{$approvedRecordId}/review")
+            ->assertOk()
+            ->assertJsonPath('can_approve', true);
+        $this->postJson("/maltis-lessons/{$approvedRecordId}/approve")
+            ->assertOk()
+            ->assertJsonPath('status', 'approved');
+    }
+
+    public function test_maltis_record_can_be_rejected_with_a_required_reason(): void
+    {
+        $creatorId = '00000000-0000-4000-8000-000000000011';
+        $rejecterId = '00000000-0000-4000-8000-000000000001';
+        $recordId = '00000000-0000-4000-8000-000000000027';
+        $this->seedMaltisRecord($recordId, $creatorId);
+        $this->authenticate(Role::findByName('superAdmin', 'web'), $rejecterId);
+
+        $this->postJson("/maltis-lessons/{$recordId}/reject")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('rejection_reason');
+
+        $this->postJson("/maltis-lessons/{$recordId}/reject", [
+            'rejection_reason' => 'The screenshot does not show the lesson date.',
+        ])->assertOk()->assertJsonPath('status', 'rejected');
+
+        $this->assertDatabaseHas('maltis_lesson_records', [
+            'id' => $recordId,
+            'status' => 'rejected',
+            'rejected_by' => $rejecterId,
+            'rejection_reason' => 'The screenshot does not show the lesson date.',
+        ]);
+        $this->assertNotNull(DB::table('maltis_lesson_records')->where('id', $recordId)->value('rejected_at'));
+        $this->getJson("/maltis-lessons/{$recordId}")
+            ->assertOk()
+            ->assertJsonPath('status', 'rejected')
+            ->assertJsonPath('rejection_reason', 'The screenshot does not show the lesson date.')
+            ->assertJsonPath('rejecter_name', 'MaLTIS approver')
+            ->assertJsonPath('can_approve', false);
+
+        $this->putJson("/maltis-lessons/{$recordId}", [
+            'student_id' => '00000000-0000-4000-8000-000000000031',
+            'lesson_type_option_id' => '00000000-0000-4000-8000-000000000041',
+            'entered_at' => '2026-12-06 09:30:00',
+            'notes' => 'changed',
+        ])->assertStatus(409);
+        $this->deleteJson("/maltis-lessons/{$recordId}")->assertStatus(409);
+    }
+
+    public function test_maltis_record_creator_cannot_reject_their_own_record(): void
+    {
+        $creatorId = '00000000-0000-4000-8000-000000000001';
+        $recordId = '00000000-0000-4000-8000-000000000028';
+        $this->seedMaltisRecord($recordId, $creatorId);
+        $role = Role::create(['name' => 'maltis-approver-no-self-reject', 'guard_name' => 'web']);
+        $role->givePermissionTo(['approve maltis lesson records', 'review maltis lesson records']);
+        $this->authenticate($role, $creatorId);
+        $this->postJson("/maltis-lessons/{$recordId}/review")->assertOk();
+
+        $this->postJson("/maltis-lessons/{$recordId}/reject", [
+            'rejection_reason' => 'A reason',
+        ])->assertForbidden();
+        $this->assertDatabaseHas('maltis_lesson_records', ['id' => $recordId, 'status' => 'reviewed']);
+    }
+
+    public function test_pending_maltis_record_can_be_edited_without_replacing_proof(): void
+    {
+        $creatorId = '00000000-0000-4000-8000-000000000011';
+        $recordId = '00000000-0000-4000-8000-000000000023';
+        $studentId = '00000000-0000-4000-8000-000000000031';
+        $optionId = '00000000-0000-4000-8000-000000000041';
+        $this->seedMaltisRecord($recordId, $creatorId, 'original-notes');
+        $this->authenticate(Role::findByName('superAdmin', 'web'));
+
+        $this->putJson("/maltis-lessons/{$recordId}", [
+            'student_id' => $studentId,
+            'lesson_type_option_id' => $optionId,
+            'entered_at' => '2026-12-06 09:30:00',
+            'notes' => 'updated notes',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('maltis_lesson_records', [
+            'id' => $recordId,
+            'notes' => 'updated notes',
+            'proof_path' => 'maltis-lessons/original.jpg',
+            'status' => 'pending',
+        ]);
+    }
+
+    public function test_approved_maltis_records_cannot_be_edited_or_deleted(): void
+    {
+        $recordId = '00000000-0000-4000-8000-000000000024';
+        $this->seedMaltisRecord($recordId, '00000000-0000-4000-8000-000000000011');
+        DB::table('maltis_lesson_records')->where('id', $recordId)->update(['status' => 'approved']);
+        $this->authenticate(Role::findByName('superAdmin', 'web'));
+
+        $this->putJson("/maltis-lessons/{$recordId}", [
+            'student_id' => '00000000-0000-4000-8000-000000000031',
+            'lesson_type_option_id' => '00000000-0000-4000-8000-000000000041',
+            'entered_at' => '2026-12-06 09:30:00',
+            'notes' => 'changed',
+        ])->assertStatus(409);
+        $this->deleteJson("/maltis-lessons/{$recordId}")->assertStatus(409);
+        $this->assertDatabaseHas('maltis_lesson_records', [
+            'id' => $recordId,
+            'status' => 'approved',
+            'notes' => 'original-notes',
+        ]);
+    }
+
     public function test_check_student_trn_message_names_the_selected_expense_type(): void
     {
         $role = Role::create(['name' => 'expense-trn-message-selector', 'guard_name' => 'web']);
@@ -252,12 +618,12 @@ class ExpensePermissionsTest extends TestCase
         });
 
         DB::table('expense_types')->insert([
-            'id' => 'type-theory',
-            'name' => 'Theory',
+            ['id' => 'type-theory', 'name' => 'Theory'],
+            ['id' => 'type-other', 'name' => 'Other'],
         ]);
         DB::table('expense_type_options')->insert([
-            'id' => 'option-theory',
-            'expense_type_id' => 'type-theory',
+            ['id' => 'option-theory', 'expense_type_id' => 'type-theory', 'name' => 'Theory I'],
+            ['id' => 'option-other', 'expense_type_id' => 'type-theory', 'name' => 'Theory II'],
         ]);
         DB::table('students')->insert([
             'id' => 'student-unverified',
@@ -270,13 +636,118 @@ class ExpensePermissionsTest extends TestCase
             'student_id' => 'student-unverified',
         ]);
 
+        DB::table('maltis_lesson_records')->insert([
+            'id' => '00000000-0000-4000-8000-000000000057',
+            'student_id' => 'student-unverified',
+            'lesson_type' => 'Theory II',
+            'lesson_type_option_id' => 'option-other',
+            'entered_at' => '2026-12-06 09:00:00',
+            'proof_path' => 'maltis-lessons/test.jpg',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         $this->postJson('/checkStudent', [
             'student' => 'student-unverified',
             'expenseTypesOption' => 'option-theory',
+            'expenseGroupType' => 'type-theory',
+        ])->assertOk()->assertJson([
+            'feedback' => 'error',
+            'message' => 'An approved MaLTIS lesson record for Theory I is required before this student can be added to expenses.',
+        ]);
+
+        DB::table('maltis_lesson_records')
+            ->where('id', '00000000-0000-4000-8000-000000000057')
+            ->update([
+                'lesson_type_option_id' => 'option-theory',
+                'status' => 'pending',
+                'approved_at' => null,
+            ]);
+
+        $this->postJson('/checkStudent', [
+            'student' => 'student-unverified',
+            'expenseTypesOption' => 'option-theory',
+            'expenseGroupType' => 'type-theory',
+        ])->assertOk()->assertJsonPath('feedback', 'error')
+            ->assertJsonPath('message', 'An approved MaLTIS lesson record for Theory I is required before this student can be added to expenses.');
+
+        DB::table('maltis_lesson_records')
+            ->where('id', '00000000-0000-4000-8000-000000000057')
+            ->update(['status' => 'approved', 'approved_at' => now()]);
+
+        $this->postJson('/checkStudent', [
+            'student' => 'student-unverified',
+            'expenseTypesOption' => 'option-theory',
+            'expenseGroupType' => 'type-other',
+        ])->assertOk()->assertJson([
+            'feedback' => 'error',
+            'message' => 'The selected expense option does not belong to the selected expense type.',
+        ]);
+
+        $this->postJson('/checkStudent', [
+            'student' => 'student-unverified',
+            'expenseTypesOption' => 'option-theory',
+            'expenseGroupType' => 'type-theory',
         ])->assertOk()->assertJson([
             'feedback' => 'error',
             'message' => 'A verified TRN is required to add this student to Theory expenses.',
         ]);
+    }
+
+    public function test_expense_store_rejects_students_without_an_approved_matching_maltis_record(): void
+    {
+        $role = Role::create(['name' => 'expense-maltis-check', 'guard_name' => 'web']);
+        $role->givePermissionTo('create expenses');
+        $this->authenticate($role);
+
+        $expenseTypeId = '00000000-0000-4000-8000-000000000061';
+        $optionId = '00000000-0000-4000-8000-000000000062';
+        $studentId = '00000000-0000-4000-8000-000000000063';
+        DB::table('expense_types')->insert([
+            'id' => $expenseTypeId,
+            'name' => 'Driving',
+        ]);
+        DB::table('expense_type_options')->insert([
+            'id' => $optionId,
+            'expense_type_id' => $expenseTypeId,
+            'name' => 'Driving lesson',
+        ]);
+        DB::table('students')->insert([
+            'id' => $studentId,
+            'course_id' => 'course-1',
+            'fname' => 'Jane',
+            'sname' => 'Doe',
+        ]);
+        DB::table('maltis_lesson_records')->insert([
+            'id' => '00000000-0000-4000-8000-000000000064',
+            'student_id' => $studentId,
+            'lesson_type' => 'Driving lesson',
+            'lesson_type_option_id' => $optionId,
+            'entered_at' => '2026-12-06 09:00:00',
+            'proof_path' => 'maltis-lessons/pending.jpg',
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->postJson('/expenses', [
+            'expenseGroupName' => '07/12/2026',
+            'expenseGroupType' => $expenseTypeId,
+            'students' => [[
+                'studentId' => $studentId,
+                'studentName' => 'Jane Doe',
+                'expenseTypesOption' => $optionId,
+                'expenseTypesOptionAmount' => 500,
+                'expenses' => [['pivot' => ['repeat' => 0]]],
+            ]],
+        ])->assertUnprocessable()
+            ->assertJson([
+                'message' => 'An approved MaLTIS lesson record is required for every student and selected expense option.',
+            ]);
+
+        $this->assertDatabaseCount('expenses', 3);
     }
 
     public function test_migration_preserves_qualified_role_and_direct_grants(): void
@@ -307,10 +778,47 @@ class ExpensePermissionsTest extends TestCase
         ]);
     }
 
-    private function authenticate(Role $role): void
+    private function seedMaltisRecord(string $recordId, string $creatorId, string $notes = 'original-notes'): void
+    {
+        $studentId = '00000000-0000-4000-8000-000000000031';
+        $optionId = '00000000-0000-4000-8000-000000000041';
+        foreach ([
+            ['id' => $creatorId, 'name' => 'MaLTIS creator'],
+            ['id' => '00000000-0000-4000-8000-000000000001', 'name' => 'MaLTIS approver'],
+        ] as $user) {
+            DB::table('users')->updateOrInsert(['id' => $user['id']], ['name' => $user['name']]);
+        }
+        DB::table('students')->updateOrInsert(
+            ['id' => $studentId],
+            ['course_id' => 'course-1', 'fname' => 'Jane', 'sname' => 'Doe']
+        );
+        DB::table('expense_types')->updateOrInsert(
+            ['id' => '00000000-0000-4000-8000-000000000051'],
+            ['name' => 'Lesson', 'is_active' => true]
+        );
+        DB::table('expense_type_options')->updateOrInsert(
+            ['id' => $optionId],
+            ['expense_type_id' => '00000000-0000-4000-8000-000000000051', 'name' => 'Driving']
+        );
+        DB::table('maltis_lesson_records')->insert([
+            'id' => $recordId,
+            'student_id' => $studentId,
+            'lesson_type' => 'Driving',
+            'lesson_type_option_id' => $optionId,
+            'entered_at' => '2026-12-06 09:00:00',
+            'proof_path' => 'maltis-lessons/original.jpg',
+            'notes' => $notes,
+            'created_by' => $creatorId,
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function authenticate(Role $role, string $userId = '00000000-0000-4000-8000-000000000001'): void
     {
         $user = new User(['name' => 'Expense test']);
-        $user->id = '00000000-0000-4000-8000-000000000001';
+        $user->id = $userId;
         $user->setRelation('roles', collect([$role]));
         $user->setRelation('notifications', collect());
         $user->setRelation('unreadNotifications', collect());

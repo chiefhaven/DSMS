@@ -46,6 +46,11 @@
                                         'view own invoices' => 'View Own Invoices',
                                         'review fee payments' => 'Review Payments',
                                         'approve fee payments' => 'Approve Payments',
+                                        'create maltis lesson records' => 'Add MaLTIS records',
+                                        'edit maltis lesson records' => 'Edit MaLTIS records',
+                                        'delete maltis lesson records' => 'Delete MaLTIS records',
+                                        'review maltis lesson records' => 'Review MaLTIS records',
+                                        'approve maltis lesson records' => 'Approve MaLTIS records',
                                         default => ucwords($name),
                                     })
                                     <div class="form-check">

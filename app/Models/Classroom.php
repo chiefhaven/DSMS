@@ -18,7 +18,8 @@ class Classroom extends Model
     protected $fillable = [
         'name',
         'description',
-        'location'
+        'location',
+        'satellite_id'
     ];
 
     public function students()
@@ -29,6 +30,11 @@ class Classroom extends Model
     public function instructors()
     {
         return $this->belongsToMany(Instructor::class, 'classroom_instructor')->using(ClassroomInstructor::class);;
+    }
+
+    public function satellite()
+    {
+        return $this->belongsTo(Satellite::class);
     }
 
     public function getActivitylogOptions(): LogOptions

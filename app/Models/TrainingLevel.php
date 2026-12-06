@@ -12,6 +12,10 @@ class TrainingLevel extends Model
 {
     use HasUuids, HasFactory, LogsActivity, SoftDeletes;
 
+    private const SYSTEM_LEVEL_NAMES = ['finished', 'practical', 'registered', 'theory'];
+
+    protected $fillable = ['name'];
+
     public function getActivitylogOptions(): \Spatie\Activitylog\LogOptions
     {
         return \Spatie\Activitylog\LogOptions::defaults();
@@ -23,5 +27,10 @@ class TrainingLevel extends Model
     public function students()
     {
         return $this->hasMany(Student::class, 'trainingLevel_id');
+    }
+
+    public function isSystemLevel(): bool
+    {
+        return in_array(strtolower(trim($this->name)), self::SYSTEM_LEVEL_NAMES, true);
     }
 }

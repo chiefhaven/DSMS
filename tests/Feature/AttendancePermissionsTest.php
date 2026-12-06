@@ -231,6 +231,13 @@ class AttendancePermissionsTest extends TestCase
         $this->authenticate($role, 'one');
         $this->getJson('/attendance-student-search?search=Student')->assertOk()
             ->assertJsonCount(1)->assertJsonPath('0.id', 'own');
+        $this->getJson('/attendance-student-search?search='.urlencode('Assigned Student'))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.text', 'Assigned Student');
+        $this->getJson('/attendance-student-search?search=A')
+            ->assertOk()
+            ->assertExactJson([]);
         $this->authenticate($role);
         $this->getJson('/attendance-student-search?search=Student')->assertForbidden();
     }

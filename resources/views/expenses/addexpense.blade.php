@@ -29,7 +29,7 @@
                         <label for="invoice_discount">Booking Date</label>
                     </div>
                     <div class="col-12 form-floating mb-4">
-                        <select class="form-control" id="expenseGroupType" name="expenseGroupType" v-model="state.expenseGroupType" placeholder="Select expense Type" :disabled="Object.keys(state.selectedStudents).length != 0">
+                        <select class="form-control" id="expenseGroupType" name="expenseGroupType" v-model="state.expenseGroupType" placeholder="Select expense Type" :disabled="state.isAddingStudent || Object.keys(state.selectedStudents).length != 0">
                             <option v-for="option in expenseTypes" :value="option.id">
                                 @{{ option.name }}
                             </option>
@@ -57,11 +57,12 @@
                             @input="studentSearch()"
                             @blur="onStudentChange($event)"
                             placeholder="Select student"
+                            :disabled="state.isAddingStudent"
                             required>
                         <label for="student" class="text-capitalize">Select student</label>
                     </div>
                     <div class="col-6 form-floating mb-4">
-                        <select class="form-control" v-if="selectedExpenseType" id="expenseTypesOption" name="expenseTypesOption" v-model="state.expenseTypesOption" placeholder="Select expense Type" required>
+                        <select class="form-control" v-if="selectedExpenseType" id="expenseTypesOption" name="expenseTypesOption" v-model="state.expenseTypesOption" placeholder="Select expense Type" :disabled="state.isAddingStudent" required>
                             <option disabled value="">Select option</option>
                             <option
                                 v-for="opt in selectedExpenseType.expense_type_options"
@@ -174,8 +175,8 @@
             function addStudentToGroup() {
                 hasError.value = false;
 
-                if (!state.value.studentName) {
-                    notification('Student name must be filled', 'error');
+                if (!state.value.studentName || !state.value.studentId) {
+                    notification('Select a student from the search results', 'error');
                     hasError.value = true;
                     return;
                 }
@@ -195,36 +196,45 @@
                     return;
                 }
 
+                const studentId = state.value.studentId;
+                const studentName = state.value.studentName;
+                const expenseGroupType = state.value.expenseGroupType;
+                const optionId = state.value.expenseTypesOption;
+                const selectedOption = selectedExpenseType.value?.expense_type_options.find(opt => opt.id === optionId);
+
                 state.value.isAddingStudent = true;
 
                 axios.post('/checkStudent', {
-                    student: state.value.studentId,
-                    expenseTypesOption: state.value.expenseTypesOption
+                    student: studentId,
+                    expenseTypesOption: optionId,
+                    expenseGroupType
                 }).then(response => {
                     const { feedback, message } = response.data;
 
                     if (feedback === "success") {
                         const alreadyExists = state.value.selectedStudents.some(
                             s =>
-                                s.studentId === state.value.studentId &&
-                                s.expenseTypesOption === state.value.expenseTypesOption
+                                s.studentId === studentId &&
+                                s.expenseTypesOption === optionId
                         );
 
                         if (!alreadyExists) {
-                            const optionId = state.value.expenseTypesOption;
-                            const optionName = selectedExpenseType.value?.expense_type_options.find(opt => opt.id === optionId)?.name || 'Retry adding the student...';
-                            const optionAmount = selectedExpenseType.value?.expense_type_options.find(opt => opt.id === optionId)?.amount_per_student || 0;
+                            const optionName = selectedOption?.name || 'Retry adding the student...';
+                            const optionAmount = selectedOption?.amount_per_student || 0;
 
                             state.value.selectedStudents.push({
-                                studentId: state.value.studentId,
-                                studentName: state.value.studentName,
+                                studentId,
+                                studentName,
                                 expenseTypesOption: optionId,
                                 expenseTypesOptionName: optionName,
                                 expenseTypesOptionAmount: optionAmount,
                                 expenses: [{ pivot: { repeat: 0 } }]
                             });
 
-                            state.value.studentName = '';
+                            if (state.value.studentId === studentId) {
+                                state.value.studentName = '';
+                                state.value.studentId = '';
+                            }
                             notification(message, 'success');
                         } else {
                             showAlert('Student already selected.', '', {
@@ -246,13 +256,18 @@
                         }).then((result) => {
                             if (result.isConfirmed) {
                                 state.value.selectedStudents.push({
-                                    studentId: state.value.studentId,
-                                    studentName: state.value.studentName,
-                                    expenseTypesOption: state.value.expenseTypesOption,
+                                    studentId,
+                                    studentName,
+                                    expenseTypesOption: optionId,
+                                    expenseTypesOptionName: selectedOption?.name || 'Retry adding the student...',
+                                    expenseTypesOptionAmount: selectedOption?.amount_per_student || 0,
                                     expenses: [{ pivot: { repeat: 1 } }]
                                 });
 
-                                state.value.studentName = '';
+                                if (state.value.studentId === studentId) {
+                                    state.value.studentName = '';
+                                    state.value.studentId = '';
+                                }
                                 notification('Student added despite repeat', 'info');
                             }
                         });
@@ -343,7 +358,16 @@
                 state.value.studentName = event.target.value;
             }
 
+            let selectedStudentLabel = '';
+
             function studentSearch() {
+                const currentInput = ($('#student').val() || '').trim();
+                if (state.value.studentId && currentInput !== selectedStudentLabel) {
+                    state.value.studentId = '';
+                }
+                if (selectedStudentLabel && currentInput !== selectedStudentLabel) {
+                    selectedStudentLabel = '';
+                }
                 var path = "{{ route('expense-student-search') }}";
 
                 $('#student').typeahead({
@@ -351,6 +375,9 @@
                     autoSelect: true,
                     highlight: true,
                     source: function (query, process) {
+                        if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
+                            return process([]);
+                        }
                         $.get(path, {
                             student: query,
                             expenseSelection: true,
@@ -358,13 +385,6 @@
                         })
                             .done(function (data) {
                                 if (data.length === 0) {
-                                    const isTrnExpense = selectedExpenseType.value?.name?.trim().toUpperCase() === 'TRN';
-                                    notification(
-                                        isTrnExpense
-                                            ? 'Student not found or not enrolled, search another name'
-                                            : 'No matching students have a verified TRN for this expense type',
-                                        'error'
-                                    );
                                     return process([]);
                                 }
                                 return process(data);
@@ -376,7 +396,9 @@
                     },
                     updater: function (item) {
                         if (item && item.id) {
+                            selectedStudentLabel = item.name;
                             state.value.studentId = item.id;
+                            state.value.studentName = item.name;
                         } else {
                             notification('Invalid student selected', 'error');
                         }

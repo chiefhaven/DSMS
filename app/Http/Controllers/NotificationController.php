@@ -25,6 +25,7 @@ class NotificationController extends Controller
         'Attendance' => ['attendance'],
         'Leave' => ['leave'],
         'Fleet' => ['fleet', 'vehicle'],
+        'MaLTIS Lesson' => ['maltis'],
         'Lessons' => ['lesson', 'schedule'],
     ];
 
@@ -36,6 +37,7 @@ class NotificationController extends Controller
         'Attendance',
         'Leave',
         'Fleet',
+        'MaLTIS Lesson',
         'Lessons',
         'Support',
         'Other',

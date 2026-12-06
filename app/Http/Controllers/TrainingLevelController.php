@@ -5,82 +5,70 @@ namespace App\Http\Controllers;
 use App\Models\TrainingLevel;
 use App\Http\Requests\StoreTrainingLevelRequest;
 use App\Http\Requests\UpdateTrainingLevelRequest;
+use Illuminate\Http\JsonResponse;
+use Illuminate\View\View;
 
 class TrainingLevelController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(): View
     {
-        //
+        $trainingLevels = TrainingLevel::withCount('students')
+            ->orderBy('name')
+            ->get();
+        $trainingLevels->each(function (TrainingLevel $trainingLevel): void {
+            $trainingLevel->setAttribute('is_system', $trainingLevel->isSystemLevel());
+        });
+
+        return view('training-levels.index', compact('trainingLevels'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function store(StoreTrainingLevelRequest $request): JsonResponse
     {
-        //
+        $trainingLevel = TrainingLevel::create($request->validated())
+            ->loadCount('students');
+        $trainingLevel->setAttribute('is_system', $trainingLevel->isSystemLevel());
+
+        return response()->json([
+            'message' => 'Training level created.',
+            'training_level' => $trainingLevel,
+        ], 201);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \App\Http\Requests\StoreTrainingLevelRequest  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(StoreTrainingLevelRequest $request)
+    public function update(UpdateTrainingLevelRequest $request, TrainingLevel $trainingLevel): JsonResponse
     {
-        //
+        $validated = $request->validated();
+        if ($trainingLevel->isSystemLevel() && $validated['name'] !== $trainingLevel->name) {
+            return response()->json([
+                'message' => 'Required training levels cannot be renamed.',
+            ], 422);
+        }
+
+        $trainingLevel->update($validated);
+        $trainingLevel = $trainingLevel->fresh()->loadCount('students');
+        $trainingLevel->setAttribute('is_system', $trainingLevel->isSystemLevel());
+
+        return response()->json([
+            'message' => 'Training level updated.',
+            'training_level' => $trainingLevel,
+        ]);
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  \App\Models\TrainingLevel  $trainingLevel
-     * @return \Illuminate\Http\Response
-     */
-    public function show(TrainingLevel $trainingLevel)
+    public function destroy(TrainingLevel $trainingLevel): JsonResponse
     {
-        //
-    }
+        if ($trainingLevel->isSystemLevel()) {
+            return response()->json([
+                'message' => 'Required training levels cannot be deleted.',
+            ], 422);
+        }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\Models\TrainingLevel  $trainingLevel
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(TrainingLevel $trainingLevel)
-    {
-        //
-    }
+        if ($trainingLevel->students()->withTrashed()->exists()) {
+            return response()->json([
+                'message' => 'This training level is assigned to students and cannot be deleted.',
+            ], 422);
+        }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \App\Http\Requests\UpdateTrainingLevelRequest  $request
-     * @param  \App\Models\TrainingLevel  $trainingLevel
-     * @return \Illuminate\Http\Response
-     */
-    public function update(UpdateTrainingLevelRequest $request, TrainingLevel $trainingLevel)
-    {
-        //
-    }
+        $trainingLevel->delete();
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\Models\TrainingLevel  $trainingLevel
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy(TrainingLevel $trainingLevel)
-    {
-        //
+        return response()->json(['message' => 'Training level deleted.']);
     }
 }
