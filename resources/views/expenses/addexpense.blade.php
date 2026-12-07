@@ -30,7 +30,7 @@
                         <div v-if="fieldError('expenseGroupName')" class="invalid-feedback d-block" role="alert">@{{ fieldError('expenseGroupName') }}</div>
                     </div>
                     <div class="col-12 form-floating mb-4">
-                        <select class="form-control" :class="{'is-invalid': fieldError('expenseGroupType')}" id="expenseGroupType" name="expenseGroupType" v-model="state.expenseGroupType" @change="clearValidationError('expenseGroupType')" placeholder="Select expense Type" :disabled="Object.keys(state.selectedStudents).length != 0">
+                        <select class="form-control" :class="{'is-invalid': fieldError('expenseGroupType')}" id="expenseGroupType" name="expenseGroupType" v-model="state.expenseGroupType" @change="onExpenseGroupTypeChange" placeholder="Select expense Type" :disabled="Object.keys(state.selectedStudents).length != 0">
                             <option v-for="option in expenseTypes" :value="option.id">
                                 @{{ option.name }}
                             </option>
@@ -327,6 +327,13 @@
                 return expenseTypes.value.find(type => type.id === state.value.expenseGroupType);
             });
 
+            const onExpenseGroupTypeChange = () => {
+                clearValidationError('expenseGroupType');
+                clearValidationError('expenseTypesOption');
+                const options = selectedExpenseType.value?.expense_type_options || [];
+                state.value.expenseTypesOption = options.length === 1 ? options[0].id : '';
+            };
+
             const saveExpense = async () => {
                 if (Object.keys(state.value.selectedStudents).length == 0) {
                     setValidationError('students', 'Add at least one student before saving.');
@@ -518,6 +525,10 @@
                 axios.get('/api/fetch-expense-types')
                     .then(response => {
                         expenseTypes.value = response.data;
+                        if (expenseTypes.value.length === 1 && !state.value.expenseGroupType) {
+                            state.value.expenseGroupType = expenseTypes.value[0].id;
+                        }
+                        onExpenseGroupTypeChange();
                     })
                     .catch(error => {
                         console.error('Error fetching expense types:', error);
@@ -570,6 +581,7 @@
                 paymentMethodOptions,
                 expenseTypes,
                 selectedExpenseType,
+                onExpenseGroupTypeChange,
             }
         }
         })
