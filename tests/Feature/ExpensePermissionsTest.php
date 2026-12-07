@@ -73,6 +73,7 @@ class ExpensePermissionsTest extends TestCase
             $table->string('id')->primary();
             $table->string('expense_type_id');
             $table->string('name')->nullable();
+            $table->boolean('requires_maltis')->default(false);
         });
         Schema::create('students', function (Blueprint $table) {
             $table->string('id')->primary();
@@ -663,8 +664,8 @@ class ExpensePermissionsTest extends TestCase
             'name' => 'Theory',
         ]);
         DB::table('expense_type_options')->insert([
-            ['id' => 'option-theory', 'expense_type_id' => 'type-theory', 'name' => 'Theory I'],
-            ['id' => 'option-other', 'expense_type_id' => 'type-theory', 'name' => 'Theory II'],
+            ['id' => 'option-theory', 'expense_type_id' => 'type-theory', 'name' => 'Theory I', 'requires_maltis' => true],
+            ['id' => 'option-other', 'expense_type_id' => 'type-theory', 'name' => 'Theory II', 'requires_maltis' => false],
         ]);
         DB::table('students')->insert([
             'id' => 'student-unverified',
@@ -754,6 +755,16 @@ class ExpensePermissionsTest extends TestCase
             'student' => 'student-unverified',
             'expenseTypesOption' => 'option-trn',
         ])->assertOk()->assertJsonPath('feedback', 'success');
+
+        DB::table('students')->where('id', 'student-unverified')->update(['trn' => 'TRN-123']);
+        DB::table('expense_type_licence_class')->insert([
+            'expense_type_id' => 'type-theory',
+            'licence_class_id' => 'class-b',
+        ]);
+        $this->postJson('/checkStudent', [
+            'student' => 'student-unverified',
+            'expenseTypesOption' => 'option-other',
+        ])->assertOk()->assertJsonPath('feedback', 'success');
     }
 
     public function test_expense_store_rejects_students_without_an_approved_matching_maltis_record(): void
@@ -773,6 +784,7 @@ class ExpensePermissionsTest extends TestCase
             'id' => $optionId,
             'expense_type_id' => $expenseTypeId,
             'name' => 'Driving lesson',
+            'requires_maltis' => true,
         ]);
         DB::table('students')->insert([
             'id' => $studentId,

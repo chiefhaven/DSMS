@@ -82,6 +82,7 @@ class ExpenseTypeController extends Controller
                             . e($option->fees_percent_threshhold ?? 0) . '% fees threshold, '
                             . e($option->period_threshold ?? 0) . ' days for selection'
                             . e($option->attendance_threshold !== null ? ', ' . e($option->attendance_threshold) . '% attendance threshold' : '')
+                            . ($option->requires_maltis ? ', MaLTIS required' : ', MaLTIS not required')
                             . '</small></li>';
                     }
                     $options .= '</ol>';
@@ -158,6 +159,7 @@ class ExpenseTypeController extends Controller
             'options.*.fees_percent_threshhold' => 'nullable|numeric|min:0|max:100',
             'options.*.period_threshold' => 'nullable|numeric|min:0|max:100',
             'options.*.attendance_threshold' => 'nullable|numeric|min:0|max:100',
+            'options.*.requires_maltis' => 'sometimes|boolean',
             'licence_classes' => 'nullable|array',
             'licence_classes.*' => 'uuid|exists:licence_classes,id',
         ]);
@@ -183,6 +185,7 @@ class ExpenseTypeController extends Controller
                     'fees_percent_threshhold' => $option['fees_percent_threshhold'] ?? 0,
                     'period_threshold' => $option['period_threshold'] ?? 0,
                     'attendance_threshold' => $option['attendance_threshold'] ?? 0,
+                    'requires_maltis' => $option['requires_maltis'] ?? false,
                 ]);
             }
         }
@@ -243,6 +246,7 @@ class ExpenseTypeController extends Controller
             'options.*.fees_percent_threshhold' => 'nullable|numeric|min:0|max:100',
             'options.*.period_threshold' => 'nullable|numeric|min:0|max:100',
             'options.*.attendance_threshold' => 'nullable|numeric|min:0|max:100',
+            'options.*.requires_maltis' => 'sometimes|boolean',
             'licence_classes' => 'nullable|array',
             'licence_classes.*' => 'uuid|exists:licence_classes,id',
         ]);
@@ -270,6 +274,7 @@ class ExpenseTypeController extends Controller
                     'fees_percent_threshhold' => $option['fees_percent_threshhold'] ?? 0,
                     'period_threshold' => $option['period_threshold'] ?? 0,
                     'attendance_threshold' => $option['attendance_threshold'] ?? 0,
+                    'requires_maltis' => $option['requires_maltis'] ?? false,
                 ]);
             }
         }

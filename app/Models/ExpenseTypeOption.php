@@ -17,7 +17,12 @@ class ExpenseTypeOption extends Model
         'fees_percent_threshhold',
         'period_threshold',
         'attendance_threshold',
+        'requires_maltis',
         'is_active',
+    ];
+
+    protected $casts = [
+        'requires_maltis' => 'boolean',
     ];
 
     public function expenseType()

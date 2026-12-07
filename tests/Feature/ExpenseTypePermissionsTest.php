@@ -35,12 +35,23 @@ class ExpenseTypePermissionsTest extends TestCase
             $table->timestamps();
         });
         Schema::create('expense_type_options', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
+            $table->string('id')->primary();
+            $table->string('expense_type_id')->nullable();
+            $table->string('name')->nullable();
+            $table->decimal('amount_per_student', 12, 2)->nullable();
+            $table->decimal('fees_percent_threshhold', 5, 2)->nullable();
+            $table->unsignedInteger('period_threshold')->nullable();
+            $table->decimal('attendance_threshold', 5, 2)->nullable();
+            $table->boolean('requires_maltis')->default(false);
+            $table->timestamps();
         });
         Schema::create('licence_classes', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('class');
+        });
+        Schema::create('expense_type_licence_class', function (Blueprint $table) {
+            $table->string('expense_type_id');
+            $table->string('licence_class_id');
         });
     }
 
@@ -72,6 +83,26 @@ class ExpenseTypePermissionsTest extends TestCase
         $role->givePermissionTo('delete expense types');
         $this->authenticate('expense-type-creator');
         $this->deleteJson('/api/expense-types/39d3f058-4f04-11f0-aa86-52540066f921')->assertStatus(400);
+    }
+
+    public function test_expense_type_options_can_enable_maltis_requirement_and_default_off(): void
+    {
+        $role = Role::create(['name' => 'expense-type-option-manager', 'guard_name' => 'web']);
+        $role->givePermissionTo('create expense types');
+        $this->authenticate('expense-type-option-manager');
+
+        $response = $this->postJson('/api/expense-types', [
+            'name' => 'Driving',
+            'is_active' => true,
+            'options' => [
+                ['name' => 'MaLTIS required', 'requires_maltis' => true],
+                ['name' => 'No requirement'],
+            ],
+        ])->assertOk();
+
+        $optionsByName = collect($response->json('expense_type.expense_type_options'))->keyBy('name');
+        $this->assertTrue($optionsByName->get('MaLTIS required')['requires_maltis']);
+        $this->assertFalse($optionsByName->get('No requirement')['requires_maltis']);
     }
 
     public function test_expense_type_lookup_helpers_require_related_permissions(): void

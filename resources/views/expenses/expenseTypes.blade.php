@@ -135,6 +135,12 @@
                             <span class="input-group-text">%</span>
                         </div>
                     </div>
+                    <div class="col">
+                        <label class="form-label small d-block" :for="'option-requires-maltis-' + index">MaLTIS required</label>
+                        <div class="form-check form-switch">
+                            <input v-model="option.requires_maltis" class="form-check-input" type="checkbox" :id="'option-requires-maltis-' + index">
+                        </div>
+                    </div>
                     <div class="col-auto">
                         <button type="button" class="btn btn-danger" @click="removeOption(index)"><i class="fa fa-times"></i></button>
                     </div>
@@ -191,7 +197,7 @@
             };
 
             const addOption = () => {
-                form.value.options.push({ name: '', amount_per_student: 0, fees_percent_threshhold: 0, period_threshold: 0, attendance_threshold: 0 });
+                form.value.options.push({ name: '', amount_per_student: 0, fees_percent_threshhold: 0, period_threshold: 0, attendance_threshold: 0, requires_maltis: false });
             };
 
             const removeOption = (index) => {
@@ -221,6 +227,7 @@
                             fees_percent_threshhold: opt.fees_percent_threshhold,
                             period_threshold: opt.period_threshold,
                             attendance_threshold: opt.attendance_threshold,
+                            requires_maltis: opt.requires_maltis === true,
                         })),
                 is_active: expenseType.is_active == 1 ? true : false,
             };
