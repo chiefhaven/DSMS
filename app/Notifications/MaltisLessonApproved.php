@@ -46,13 +46,13 @@ class MaltisLessonApproved extends Notification implements ShouldQueue
         return (new MailMessage)
             ->subject('MaLTIS lesson entered: ' . $this->lessonType)
             ->greeting('Hello '.$this->studentName.',')
-            ->line("Your MaLTIS lessons for ({$this->lessonType}) has been entered.")
+            ->line("Your MaLTIS lessons for ({$this->lessonType}) have been entered.")
             ->salutation('Daron Driving School');
     }
 
     public function toSms($notifiable): string
     {
-        return "Your MaLTIS lessons for ({$this->lessonType}) has been entered.";
+        return "Your MaLTIS lessons for ({$this->lessonType}) have been entered.";
     }
 
     public function toDatabase($notifiable): array
@@ -60,7 +60,7 @@ class MaltisLessonApproved extends Notification implements ShouldQueue
         return [
             'type' => 'maltis_lesson_entered',
             'title' => 'MaLTIS lesson entered',
-            'body' => "Your MaLTIS lessons for ({$this->lessonType}) has been entered.",
+            'body' => "Your MaLTIS lessons for ({$this->lessonType}) have been entered.",
             'maltis_lesson_record_id' => $this->recordId,
             'student_id' => $this->studentId,
             'url' => url('/dashboard'),
