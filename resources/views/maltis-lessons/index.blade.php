@@ -33,7 +33,6 @@
                                 <th>Entered on</th>
                                 <th>Recorded by</th>
                                 <th>Status</th>
-                                <th class="text-center">Proof</th>
                                 <th class="text-center">Actions</th>
                             </tr>
                         </thead>
@@ -575,16 +574,6 @@
                                 const labels = { pending: 'Pending', reviewed: 'Reviewed', approved: 'Approved', rejected: 'Rejected' };
                                 const classes = { pending: 'bg-warning text-dark', reviewed: 'bg-info text-dark', approved: 'bg-success', rejected: 'bg-danger' };
                                 return `<span class="badge ${classes[value] || 'bg-secondary'}">${labels[value] || 'Unknown'}</span>`;
-                            }
-                        },
-                        {
-                            data: null,
-                            orderable: false,
-                            searchable: false,
-                            className: 'text-center',
-                            render: (_value, _type, row) => {
-                                const proofUrl = @json(url('/maltis-lessons')) + '/' + encodeURIComponent(row.id) + '/proof';
-                                return `<a class="btn btn-sm btn-alt-primary" href="${proofUrl}" target="_blank" rel="noopener"><i class="fa fa-image me-1" aria-hidden="true"></i> View proof</a>`;
                             }
                         },
                         {
