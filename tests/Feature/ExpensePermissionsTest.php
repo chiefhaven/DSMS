@@ -719,6 +719,41 @@ class ExpensePermissionsTest extends TestCase
             'feedback' => 'error',
             'message' => 'A verified TRN is required to add this student to Theory expenses.',
         ]);
+
+        Schema::create('licence_classes', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->string('class');
+        });
+        Schema::create('courses', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->string('licence_class_id');
+            $table->softDeletes();
+        });
+        Schema::create('expense_type_licence_class', function (Blueprint $table) {
+            $table->string('expense_type_id');
+            $table->string('licence_class_id');
+        });
+        DB::table('expense_types')->insert(['id' => 'type-trn', 'name' => 'TRN']);
+        DB::table('expense_type_options')->insert([
+            'id' => 'option-trn',
+            'expense_type_id' => 'type-trn',
+            'name' => 'TRN',
+        ]);
+        DB::table('licence_classes')->insert(['id' => 'class-b', 'class' => 'B']);
+        DB::table('courses')->insert([
+            'id' => 'course-1',
+            'licence_class_id' => 'class-b',
+            'deleted_at' => null,
+        ]);
+        DB::table('expense_type_licence_class')->insert([
+            'expense_type_id' => 'type-trn',
+            'licence_class_id' => 'class-b',
+        ]);
+
+        $this->postJson('/checkStudent', [
+            'student' => 'student-unverified',
+            'expenseTypesOption' => 'option-trn',
+        ])->assertOk()->assertJsonPath('feedback', 'success');
     }
 
     public function test_expense_store_rejects_students_without_an_approved_matching_maltis_record(): void
@@ -773,6 +808,65 @@ class ExpensePermissionsTest extends TestCase
             ]);
 
         $this->assertDatabaseCount('expenses', 3);
+    }
+
+    public function test_expense_store_does_not_require_maltis_record_for_trn_expenses(): void
+    {
+        $role = Role::create(['name' => 'expense-trn-maltis-exemption', 'guard_name' => 'web']);
+        $role->givePermissionTo('create expenses');
+        $user = new User(['name' => 'Expense test']);
+        $user->id = '00000000-0000-4000-8000-000000000001';
+        $user->administrator_id = 'admin-1';
+        $user->setRelation('roles', collect([$role]));
+        $user->setRelation('notifications', collect());
+        $user->setRelation('unreadNotifications', collect());
+        $this->actingAs($user);
+
+        $expenseTypeId = '00000000-0000-4000-8000-000000000071';
+        $optionId = '00000000-0000-4000-8000-000000000072';
+        $studentId = '00000000-0000-4000-8000-000000000073';
+        DB::table('expense_types')->insert(['id' => $expenseTypeId, 'name' => 'TRN']);
+        DB::table('expense_type_options')->insert([
+            'id' => $optionId,
+            'expense_type_id' => $expenseTypeId,
+            'name' => 'TRN',
+        ]);
+        DB::table('students')->insert([
+            'id' => $studentId,
+            'course_id' => 'course-1',
+            'fname' => 'Jane',
+            'sname' => 'Doe',
+        ]);
+        Schema::create('activity_log', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->string('log_name')->nullable();
+            $table->text('description');
+            $table->string('subject_type')->nullable();
+            $table->string('subject_id')->nullable();
+            $table->string('causer_type')->nullable();
+            $table->string('causer_id')->nullable();
+            $table->string('event')->nullable();
+            $table->json('properties')->nullable();
+            $table->uuid('batch_uuid')->nullable();
+            $table->timestamps();
+        });
+
+        $this->postJson('/expenses', [
+            'expenseGroupName' => '07/12/2026',
+            'expenseGroupType' => $expenseTypeId,
+            'students' => [[
+                'studentId' => $studentId,
+                'studentName' => 'Jane Doe',
+                'expenseTypesOption' => $optionId,
+                'expenseTypesOptionAmount' => 500,
+                'expenses' => [['pivot' => ['repeat' => 0]]],
+            ]],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('expense_student', [
+            'student_id' => $studentId,
+            'expense_type' => $optionId,
+        ]);
     }
 
     public function test_migration_preserves_qualified_role_and_direct_grants(): void

@@ -286,8 +286,10 @@ class ExpenseController extends Controller
             foreach ($students as $data) {
                 $studentId = (string) $data['studentId'];
                 $optionId = (string) $data['expenseTypesOption'];
-                if (! $this->hasApprovedMaltisRecord($studentId, $optionId)) {
-                    $optionName = ExpenseTypeOption::query()->whereKey($optionId)->value('name') ?: 'selected option';
+                $option = ExpenseTypeOption::query()->with('expenseType')->findOrFail($optionId);
+                if (! $this->isTrnExpenseType($option->expenseType)
+                    && ! $this->hasApprovedMaltisRecord($studentId, $optionId)) {
+                    $optionName = $option->name ?: 'selected option';
                     $student = Student::findOrFail($studentId);
                     $fullName = trim(implode(' ', array_filter(
                         [$student->fname, $student->mname, $student->sname],
@@ -611,7 +613,8 @@ class ExpenseController extends Controller
             ], 200);
         }
 
-        if (! $this->hasApprovedMaltisRecord((string) $student->id, (string) $option->id)) {
+        if (! $this->isTrnExpenseType($expenseType)
+            && ! $this->hasApprovedMaltisRecord((string) $student->id, (string) $option->id)) {
             $optionName = $option->name ?: 'selected option';
             $fullName = trim(implode(' ', array_filter(
                 [$student->fname, $student->mname, $student->sname],
