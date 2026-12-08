@@ -113,7 +113,8 @@
                         </div>
 
                         @php
-                            $savedTerms = trim((string) ($employee->terms_of_employment ?? ''));
+                            $savedTerms = app(\App\Services\EmploymentTermsSanitizer::class)
+                                ->sanitize(trim((string) ($employee->terms_of_employment ?? '')));
                         @endphp
                         @if ($savedTerms !== '')
                             <div class="border rounded p-3 bg-body-light">

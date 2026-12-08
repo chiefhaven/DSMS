@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\EmploymentTermsSanitizer;
 use App\Models\Administrator;
 use App\Models\Designation;
 use App\Models\SalaryGrade;
@@ -151,7 +152,8 @@ class AdministratorController extends Controller
             $administrator->end_date = $post['end_date'] ?? null;
             $administrator->paye = (bool) ($post['paye'] ?? false);
             $administrator->pension_applicable = (bool) ($post['pension_applicable'] ?? false);
-            $administrator->terms_of_employment = $post['terms_of_employment'] ?? null;
+            $administrator->terms_of_employment = app(EmploymentTermsSanitizer::class)
+                ->sanitize($post['terms_of_employment'] ?? null);
             $administrator->contract_signed = (bool) ($post['contract_signed'] ?? false);
             $administrator->contract_signed_at = $post['contract_signed_at'] ?? null;
             $administrator->status = $post['status'] ?? 'Active';
@@ -355,7 +357,8 @@ class AdministratorController extends Controller
             $Administrator->pension_applicable = (bool) ($post['pension_applicable'] ?? false);
         }
         if ($request->exists('terms_of_employment')) {
-            $Administrator->terms_of_employment = $post['terms_of_employment'] ?? null;
+            $Administrator->terms_of_employment = app(EmploymentTermsSanitizer::class)
+                ->sanitize($post['terms_of_employment'] ?? null);
         }
         if ($request->exists('contract_signed')) {
             $Administrator->contract_signed = (bool) ($post['contract_signed'] ?? false);

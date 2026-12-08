@@ -18,9 +18,9 @@
     $adminTemplateId = 'terms-template-admin-' . $termsFieldId;
     $instructorTemplateId = 'terms-template-instructor-' . $termsFieldId;
 
-    $termsValue = old('terms_of_employment', $employee?->terms_of_employment);
-
-    $adminTermsTemplate = <<<'HTML'
+    $termsSanitizer = app(\App\Services\EmploymentTermsSanitizer::class);
+    $termsValue = $termsSanitizer->sanitize(old('terms_of_employment', $employee?->terms_of_employment));
+    $adminTermsTemplate = $termsSanitizer->sanitize(<<<'HTML'
 <h4>ADMINISTRATOR EMPLOYMENT TERMS</h4>
 <ol>
     <li><strong>Appointment and duties:</strong> The Employee is employed in an administrative capacity and shall perform the duties of the role as assigned from time to time, including administrative, coordination, customer-service, and operational support duties. The Employee shall carry out duties diligently, follow lawful and reasonable instructions, and comply with approved policies, procedures, and standards.</li>
@@ -36,9 +36,9 @@
     <li><strong>Return of property and final obligations:</strong> Upon termination or when requested, the Employee shall promptly return all Employer property, documents, records, devices, access credentials, and confidential materials. Outstanding obligations, including confidentiality, survive termination as applicable.</li>
     <li><strong>Entire terms and amendments:</strong> These terms are supplemented by the offer/appointment letter, policies, and applicable law. Any variation should be made in writing or through an authorized process, and where any provision is unenforceable it shall not affect the validity of the remaining provisions.</li>
 </ol>
-HTML;
+HTML);
 
-    $instructorTermsTemplate = <<<'HTML'
+    $instructorTermsTemplate = $termsSanitizer->sanitize(<<<'HTML'
 <h4>INSTRUCTOR EMPLOYMENT TERMS</h4>
 <ol>
     <li><strong>Appointment and duties:</strong> The Employee is employed as an Instructor and shall deliver assigned theory and/or practical lessons, prepare for sessions, assess student progress, provide guidance, and maintain accurate attendance, lesson, and assessment records. The Employee shall perform duties diligently, follow lawful and reasonable instructions, and comply with approved policies and standards.</li>
@@ -54,7 +54,7 @@ HTML;
     <li><strong>Disciplinary action, suspension, and termination:</strong> Misconduct, poor performance, breach of safety standards, or breach of policy may result in disciplinary action in accordance with applicable procedures. Either party may terminate employment in line with the contract type, notice period, and applicable labor laws. The Employer may suspend or take other lawful measures where appropriate.</li>
     <li><strong>Return of property and final obligations:</strong> Upon termination or when requested, the Employee shall promptly return all Employer property, records, devices, teaching materials, access credentials, and confidential materials. Outstanding obligations, including confidentiality and record handover, survive termination as applicable.</li>
 </ol>
-HTML;
+HTML);
 @endphp
 
 <div class="block block-rounded border mb-4 mt-4">

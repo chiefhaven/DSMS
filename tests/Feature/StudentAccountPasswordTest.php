@@ -53,10 +53,19 @@ class StudentAccountPasswordTest extends TestCase
         });
         Schema::create('students', function (Blueprint $table) {
             $table->uuid('id')->primary();
+            $table->string('phone')->nullable()->unique();
             $table->string('fleet_id')->nullable();
             $table->string('classroom_id')->nullable();
             $table->timestamps();
             $table->softDeletes();
+        });
+        Schema::create('one_time_passwords', function (Blueprint $table) {
+            $table->id();
+            $table->string('password');
+            $table->text('origin_properties')->nullable();
+            $table->dateTime('expires_at');
+            $table->uuidMorphs('authenticatable');
+            $table->timestamps();
         });
         Schema::create('instructors', function (Blueprint $table) {
             $table->uuid('id')->primary();
@@ -106,7 +115,7 @@ class StudentAccountPasswordTest extends TestCase
             ['id' => 'other-fleet', 'instructor_id' => '00000000-0000-4000-8000-000000000025'],
         ]);
         DB::table('students')->insert([
-            ['id' => self::TARGET_STUDENT, 'fleet_id' => 'assigned-fleet', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => self::TARGET_STUDENT, 'phone' => '265991234567', 'fleet_id' => 'assigned-fleet', 'created_at' => now(), 'updated_at' => now()],
             ['id' => self::OTHER_STUDENT, 'fleet_id' => 'other-fleet', 'created_at' => now(), 'updated_at' => now()],
         ]);
 
@@ -178,6 +187,46 @@ class StudentAccountPasswordTest extends TestCase
 
         $this->assertFalse($this->portalUser->fresh()->must_change_password);
         $this->assertTrue(Hash::check('ResetPassword123!', $this->portalUser->fresh()->password));
+    }
+
+    public function test_api_password_reset_requires_and_consumes_a_valid_one_time_password(): void
+    {
+        config([
+            'one-time-passwords.origin_enforcer' => \Spatie\OneTimePasswords\Support\OriginInspector\DoNotEnforceOrigin::class,
+        ]);
+        $otp = $this->portalUser->createOneTimePassword();
+        $originalPassword = $this->portalUser->fresh()->password;
+        $payload = [
+            'phonenumber' => '265991234567',
+            'password' => 'ResetPassword123!',
+            'password_confirmation' => 'ResetPassword123!',
+        ];
+
+        $this->postJson('/api/reset-password', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['otp']);
+        $this->assertSame($originalPassword, $this->portalUser->fresh()->password);
+
+        $this->postJson('/api/verify-otp', [
+            'phonenumber' => '265991234567',
+            'otp' => 'invalid',
+        ])->assertStatus(422)
+            ->assertJson(['status' => 'error', 'message' => 'OTP is invalid or expired.']);
+
+        $this->postJson('/api/reset-password', $payload + ['otp' => 'invalid'])
+            ->assertStatus(422)
+            ->assertJson(['status' => 'error', 'message' => 'OTP is invalid or expired.']);
+        $this->assertSame($originalPassword, $this->portalUser->fresh()->password);
+
+        $this->postJson('/api/reset-password', $payload + ['otp' => $otp->password])
+            ->assertOk()
+            ->assertJson(['status' => 'success', 'message' => 'Password reset successful.']);
+        $this->assertTrue(Hash::check('ResetPassword123!', $this->portalUser->fresh()->password));
+        $this->assertDatabaseMissing('one_time_passwords', ['id' => $otp->id]);
+
+        $this->postJson('/api/reset-password', $payload + ['otp' => $otp->password])
+            ->assertStatus(422)
+            ->assertJson(['status' => 'error', 'message' => 'OTP is invalid or expired.']);
     }
 
     public function test_temporary_password_is_hashed_shown_once_and_requires_a_change(): void

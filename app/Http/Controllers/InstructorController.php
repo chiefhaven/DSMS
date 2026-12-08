@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 
+use App\Services\EmploymentTermsSanitizer;
 use App\Models\Instructor;
 use App\Models\Designation;
 use App\Models\SalaryGrade;
@@ -448,7 +449,8 @@ class InstructorController extends Controller
         $instructor->end_date = $post['end_date'] ?? null;
         $instructor->paye = (bool) ($post['paye'] ?? false);
         $instructor->pension_applicable = (bool) ($post['pension_applicable'] ?? false);
-        $instructor->terms_of_employment = $post['terms_of_employment'] ?? null;
+        $instructor->terms_of_employment = app(EmploymentTermsSanitizer::class)
+            ->sanitize($post['terms_of_employment'] ?? null);
         $instructor->contract_signed = (bool) ($post['contract_signed'] ?? false);
         $instructor->contract_signed_at = $post['contract_signed_at'] ?? null;
         $instructor->bank_name = $post['bank_name'] ?? null;
@@ -790,7 +792,8 @@ class InstructorController extends Controller
             $instructor->pension_applicable = (bool) ($post['pension_applicable'] ?? false);
         }
         if ($request->exists('terms_of_employment')) {
-            $instructor->terms_of_employment = $post['terms_of_employment'] ?? null;
+            $instructor->terms_of_employment = app(EmploymentTermsSanitizer::class)
+                ->sanitize($post['terms_of_employment'] ?? null);
         }
         if ($request->exists('contract_signed')) {
             $instructor->contract_signed = (bool) ($post['contract_signed'] ?? false);

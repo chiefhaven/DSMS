@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\DB;
 
 class AuthController extends Controller
 {
@@ -251,7 +252,6 @@ class AuthController extends Controller
 
         //Send SMS
         $sms = new NotificationController();
-        Log::info("Sending OTP to {$student->phone}: {$otp->password}");
         $sms->sendSMS("Your OTP is: {$otp->password}", $student->phone);
 
         return response()->json([
@@ -280,7 +280,7 @@ class AuthController extends Controller
         try {
             $result = $user->consumeOneTimePassword($request->otp);
 
-            if ($result) {
+            if ($result->isOk()) {
                 // OTP is valid, user can proceed
                 return response()->json(['status' => 'success', 'message' => 'OTP verified successfully.']);
             } else {
@@ -297,6 +297,7 @@ class AuthController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'phonenumber' => 'required|exists:students,phone',
+            'otp' => 'required|string',
             'password' => 'required|string|min:6|confirmed', // expects password_confirmation in request
         ]);
 
@@ -315,11 +316,33 @@ class AuthController extends Controller
         }
 
         $user = $student->user;
+        if (! $user->is_active) {
+            return $this->sendErrorResponse('Account is not active.', 403);
+        }
 
-        // Update password
-        $user->password = Hash::make($request->password);
-        $user->must_change_password = false;
-        $user->save();
+        $passwordWasReset = DB::transaction(function () use ($user, $request): bool {
+            $user->oneTimePasswords()
+                ->where('password', $request->otp)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $user->consumeOneTimePassword($request->otp)->isOk()) {
+                return false;
+            }
+
+            $user->password = Hash::make($request->password);
+            $user->must_change_password = false;
+            $user->save();
+
+            return true;
+        });
+
+        if (! $passwordWasReset) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'OTP is invalid or expired.',
+            ], 422);
+        }
 
         return response()->json([
             'status' => 'success',
