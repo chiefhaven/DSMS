@@ -1,0 +1,33 @@
+{
+  "_vue.esm-bundler-DST-g3Q2.js": {
+    "file": "assets/vue.esm-bundler-DST-g3Q2.js",
+    "name": "vue.esm-bundler"
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-D1KXbQJG.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true,
+    "imports": [
+      "_vue.esm-bundler-DST-g3Q2.js"
+    ]
+  },
+  "resources/js/pages/tables_datatables.js": {
+    "file": "assets/tables_datatables-g9t0RfEo.js",
+    "name": "tables_datatables",
+    "src": "resources/js/pages/tables_datatables.js",
+    "isEntry": true,
+    "imports": [
+      "_vue.esm-bundler-DST-g3Q2.js"
+    ]
+  },
+  "resources/sass/app.scss": {
+    "file": "assets/app-Bn9jaV7b.css",
+    "name": "app",
+    "names": [
+      "app.css"
+    ],
+    "src": "resources/sass/app.scss",
+    "isEntry": true
+  }
+}
