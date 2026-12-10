@@ -39,6 +39,17 @@ class NotificationGroupingTest extends TestCase
     {
         $user = new User();
         $user->id = 'notification-test-user';
+        $permissions = [
+            'view students',
+            'view expenses',
+            'view fee payments',
+            'view student tickets',
+            'create maltis lesson records',
+        ];
+        foreach ($permissions as $permission) {
+            Permission::findOrCreate($permission, 'web');
+        }
+        $user->setRelation('permissions', Permission::whereIn('name', $permissions)->get());
         $this->actingAs($user);
 
         DB::table('notifications')->insert([
@@ -149,6 +160,10 @@ class NotificationGroupingTest extends TestCase
 
         $view = app(NotificationController::class)->index();
         $counts = $view->getData()['notificationCounts'];
+        $this->assertSame(
+            ['Students', 'Expenses', 'Payments', 'MaLTIS Lesson', 'Support', 'Other'],
+            $view->getData()['notificationCategories']
+        );
         $this->assertSame(16, $counts['all']);
         $this->assertSame(14, $counts['unread']);
         $this->assertSame(10, $counts['Students']);
@@ -156,5 +171,20 @@ class NotificationGroupingTest extends TestCase
         $this->assertSame(1, $counts['Payments']);
         $this->assertSame(1, $counts['Support']);
         $this->assertSame(1, $counts['MaLTIS Lesson']);
+    }
+
+    public function test_notification_category_filters_are_restricted_by_permissions(): void
+    {
+        $user = new User();
+        $user->id = 'limited-notification-test-user';
+        $viewStudents = Permission::findOrCreate('view students', 'web');
+        $user->setRelation('permissions', collect([$viewStudents]));
+        $this->actingAs($user);
+
+        $view = app(NotificationController::class)->index();
+        $this->assertSame(['Students', 'Other'], $view->getData()['notificationCategories']);
+
+        $this->getJson('/load-notifications?category=Expenses')->assertUnprocessable();
+        $this->getJson('/load-notifications?category=Students')->assertOk();
     }
 }
