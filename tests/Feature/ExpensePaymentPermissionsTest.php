@@ -136,7 +136,8 @@ class ExpensePaymentPermissionsTest extends TestCase
             'amount' => 25,
         ])->assertAccepted()
             ->assertJsonMissingPath('code')
-            ->assertJsonPath('message', 'Code has been sent.');
+            ->assertJsonPath('message', 'Code has been sent.')
+            ->assertJsonPath('queued_for_delivery', true);
 
         $challengeId = $response->json('challenge_id');
         $this->assertSame(10, $response->json('expires_in_minutes'));
@@ -147,6 +148,7 @@ class ExpensePaymentPermissionsTest extends TestCase
             return $job->connection === 'database';
         });
         Notification::assertNothingSent();
+        Http::assertNothingSent();
         $queuedJob->handle(app(\App\Services\ExpensePaymentConfirmationDelivery::class));
 
         $code = null;
