@@ -24,10 +24,28 @@
     <div class="content content-full">
         <div class="block block-rounded block-bordered">
             <div class="block-content">
-                <!-- Loading spinner -->
-                <div v-if="loadingData" class="d-flex flex-column justify-content-center align-items-center" style="height: 300px;">
-                <span class="spinner-border text-primary"></span>
-                <p class="mt-3">Loading expense payments...</p>
+                <!-- Skeleton loader -->
+                <div v-if="loadingData" class="table-responsive" role="status" aria-label="Loading expense payments">
+                    <span class="visually-hidden">Loading expense payments...</span>
+                    <table class="table table-bordered table-striped table-vcenter mb-0" aria-hidden="true">
+                        <thead>
+                            <tr>
+                                <th v-for="column in 8" :key="'heading-' + column">
+                                    <span class="expense-payment-skeleton" style="height: 12px; width: 70%;"></span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in 8" :key="'row-' + row">
+                                <td v-for="column in 8" :key="'cell-' + row + '-' + column">
+                                    <span
+                                        class="expense-payment-skeleton"
+                                        :style="{ height: '14px', width: (45 + ((row * 7 + column * 13) % 46)) + '%' }">
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
 
                 <!-- DataTable -->
@@ -55,7 +73,7 @@
 
         const expensePaymentList = createApp({
           setup() {
-            const loadingData = ref(false);
+            const loadingData = ref(true);
             const status = ref('all');
             const period = ref(" ");
             const startDate = ref('');
@@ -269,5 +287,19 @@
 
         expensePaymentList.mount('#expensePaymentList');
     </script>
+    <style>
+        .expense-payment-skeleton {
+            display: inline-block;
+            border-radius: 0.375rem;
+            background: linear-gradient(90deg, #e9edf3 25%, #f4f7fb 50%, #e9edf3 75%);
+            background-size: 200% 100%;
+            animation: expense-payment-skeleton-shimmer 1.4s ease-in-out infinite;
+        }
+
+        @keyframes expense-payment-skeleton-shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+    </style>
 <!-- END Hero -->
 @endsection
