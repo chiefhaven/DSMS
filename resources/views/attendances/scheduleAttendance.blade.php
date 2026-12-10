@@ -6,7 +6,7 @@
     <div class="content content-full">
       <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
         <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">
-            Schedule lessons <span class="badge bg-danger ms-2">New</span>
+            Schedule lessons
         </h1>
         <nav class="flex-shrink-0 my-2 my-sm-0 ms-sm-3" aria-label="breadcrumb"></nav>
       </div>

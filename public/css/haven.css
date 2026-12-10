@@ -505,6 +505,9 @@
 
 .nav-main-link:hover{background-color:#002d9d !important;}
 
+#sidebar .nav-main-submenu {
+    padding-right: 1rem;
+}
 
 .split-layout {
     display: flex;

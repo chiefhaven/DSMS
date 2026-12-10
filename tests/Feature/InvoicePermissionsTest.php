@@ -170,7 +170,7 @@ class InvoicePermissionsTest extends TestCase
         $this->postJson('/invoice-update', [])->assertNotFound();
         $this->deleteJson('/invoice-delete/1')->assertNotFound();
         $html = view('layouts.partials.main_nav')->render();
-        $this->assertStringContainsString('Invoices', $html);
+        $this->assertStringContainsString('Invoice', $html);
         $this->assertStringNotContainsString('All students', $html);
     }
 

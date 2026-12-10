@@ -98,7 +98,7 @@
         @endcan
 
         {{-- Students --}}
-        @canany(['view students', 'view invoices', 'view own invoices', 'view fee payments', 'view own fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
+        @canany(['view students', 'create students', 'view invoices', 'view own invoices', 'view fee payments', 'view own fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
             <li class="nav-main-item {{ $isStudentsMenuActive ? 'open' : '' }}">
                 <a class="nav-main-link nav-main-link-submenu {{ $isStudentsMenuActive ? 'active' : '' }}" data-toggle="submenu" aria-haspopup="true" aria-expanded="{{ $isStudentsMenuActive ? 'true' : 'false' }}" href="#">
                     <i class="nav-main-link-icon fa fa-user-graduate"></i>
@@ -106,35 +106,37 @@
                 </a>
                 <ul class="nav-main-submenu">
                     @can('view students')
-                    <li class="nav-main-item">
-                        <a class="nav-main-link {{ ($isStudentsActive && !$isAddStudentActive && !$isUnenrolledStudentsActive) ? 'active' : '' }}" href="{{ url('/students') }}">
-                            <span class="nav-main-link-name">All students</span>
-                        </a>
-                    </li>
-                    <li class="nav-main-item">
-                        <a class="nav-main-link {{ $isUnenrolledStudentsActive ? 'active' : '' }}" href="{{ route('students.unenrolled') }}">
-                            <span class="nav-main-link-name">Not enrolled</span>
-                        </a>
-                    </li>
-                    @can('create students')
                         <li class="nav-main-item">
-                            <a class="nav-main-link {{ $isAddStudentActive ? 'active' : '' }}" href="{{ route('students.create') }}">
-                                <span class="nav-main-link-name">Add student</span>
+                            <a class="nav-main-link {{ ($isStudentsActive && !$isAddStudentActive && !$isUnenrolledStudentsActive) ? 'active' : '' }}" href="{{ url('/students') }}">
+                                <span class="nav-main-link-name">All students</span>
                             </a>
                         </li>
                     @endcan
+                    @can('create students')
+                        <li class="nav-main-item">
+                            <a class="nav-main-link {{ $isAddStudentActive ? 'active' : '' }}" href="{{ route('students.create') }}">
+                                <span class="nav-main-link-name">Add Students</span>
+                            </a>
+                        </li>
+                    @endcan
+                    @can('view students')
+                        <li class="nav-main-item">
+                            <a class="nav-main-link {{ $isUnenrolledStudentsActive ? 'active' : '' }}" href="{{ route('students.unenrolled') }}">
+                                <span class="nav-main-link-name">Not enrolled</span>
+                            </a>
+                        </li>
                     @endcan
                     @canany(['view invoices', 'view own invoices', 'review invoices', 'approve invoices'])
                         <li class="nav-main-item">
                             <a class="nav-main-link {{ $isInvoicesActive ? 'active' : '' }}" href="{{ url('/invoices') }}">
-                                <span class="nav-main-link-name">Invoices</span>
+                                <span class="nav-main-link-name">Invoice</span>
                             </a>
                         </li>
                     @endcan
                     @canany(['view fee payments', 'view own fee payments'])
                         <li class="nav-main-item">
                             <a class="nav-main-link {{ $isPaymentsActive ? 'active' : '' }}" href="{{ url('/payments') }}">
-                                <span class="nav-main-link-name">Fees payments</span>
+                                <span class="nav-main-link-name">Fees Payments</span>
                             </a>
                         </li>
                     @endcan
@@ -358,7 +360,6 @@
                 <a class="nav-main-link {{ $isSchedulesActive ? 'active' : '' }}" href="{{ route('schedules.index') }}" @if($isSchedulesActive) style="background-color: rgba(255,255,255,0.08);" @endif>
                     <i class="nav-main-link-icon fa fa-calendar-alt"></i>
                     <span class="nav-main-link-name">Schedules</span>
-                    <span class="badge bg-danger ms-1">New</span>
                 </a>
             </li>
         @endcan

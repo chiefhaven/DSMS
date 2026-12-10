@@ -133,7 +133,7 @@ class FeePaymentPermissionsTest extends TestCase
         $this->getJson('/students/'.self::STUDENT_ID)->assertOk()
             ->assertJsonCount(1, 'student.payment')
             ->assertJsonPath('student.payment.0.transaction_id', 'OWN');
-        $this->assertStringContainsString('Fees payments', view('layouts.partials.main_nav')->render());
+        $this->assertStringContainsString('Fees Payments', view('layouts.partials.main_nav')->render());
         $this->deleteJson('/delete-payment/1')->assertForbidden();
 
         $role->givePermissionTo('view all fee payments');

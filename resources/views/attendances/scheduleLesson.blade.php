@@ -6,7 +6,7 @@
     <div class="content content-full">
       <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
         <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">
-            Schedule lessons <span class="badge bg-danger ms-2">New</span>
+            Schedule lessons
         </h1>
         <x-actions-dropdown class="flex-shrink-0">
             <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#lessonScheduleModal">

@@ -149,8 +149,42 @@ class SidebarNavigationTest extends TestCase
 
         $this->assertStringNotContainsString('Bonus Payments', $html);
         $this->assertStringContainsString('All students', $html);
-        $this->assertStringNotContainsString('Add student', $html);
+        $this->assertStringNotContainsString('Add Students', $html);
         $this->assertStringNotContainsString('Add expense', $html);
+    }
+
+    public function test_students_menu_uses_the_requested_labels_and_order(): void
+    {
+        $role = Role::create(['name' => 'student-menu-reader', 'guard_name' => 'web']);
+        $role->givePermissionTo([
+            'view students',
+            'create students',
+            'view invoices',
+            'view fee payments',
+        ]);
+        $user = new User(['name' => 'Navigation test']);
+        $user->id = '00000000-0000-4000-8000-000000000001';
+        $user->setRelation('roles', collect([$role]));
+        $this->actingAs($user);
+
+        $document = new DOMDocument();
+        $this->assertTrue($document->loadHTML(
+            view('layouts.partials.main_nav')->render(),
+            LIBXML_NOERROR | LIBXML_NOWARNING
+        ));
+        $xpath = new DOMXPath($document);
+        $studentLinks = $xpath->query(
+            "//ul[contains(concat(' ', normalize-space(@class), ' '), ' nav-main-submenu ')][preceding-sibling::a/span[normalize-space(.)='Students']]/li/a/span"
+        );
+        $labels = [];
+        foreach ($studentLinks as $link) {
+            $labels[] = $link->textContent;
+        }
+
+        $this->assertSame(
+            ['All students', 'Add Students', 'Not enrolled', 'Invoice', 'Fees Payments'],
+            $labels
+        );
     }
 
     public function test_custom_role_with_schedule_access_sees_the_schedule_link(): void
@@ -195,7 +229,7 @@ class SidebarNavigationTest extends TestCase
         $html = view('layouts.partials.main_nav')->render();
 
         $this->assertStringContainsString('All students', $html);
-        $this->assertStringNotContainsString('Add student', $html);
+        $this->assertStringNotContainsString('Add Students', $html);
     }
 
     public function test_custom_role_with_course_access_sees_only_the_course_school_link(): void
