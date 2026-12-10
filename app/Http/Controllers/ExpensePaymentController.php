@@ -192,7 +192,7 @@ class ExpensePaymentController extends Controller
             $delivery->validateRecipients($student);
         } catch (RuntimeException) {
             return response()->json([
-                'message' => 'The confirmation code could not be queued. Please try again.',
+                'message' => 'The confirmation code could not be sent. Please try again.',
             ], 503);
         }
 
@@ -217,33 +217,46 @@ class ExpensePaymentController extends Controller
         ], $expiresAt);
         Cache::put($activeKey, $challengeId, $expiresAt);
 
-        try {
-            SendExpensePaymentConfirmationCode::dispatch(
-                $studentId,
-                $code,
-                self::CONFIRMATION_CODE_MINUTES
-            )->onConnection('database');
-        } catch (Throwable $exception) {
-            Cache::forget($this->paymentConfirmationKey($challengeId));
-            if (is_array($previousChallenge) && ($previousChallenge['expires_at'] ?? 0) > now()->timestamp) {
-                Cache::put(
-                    $activeKey,
-                    $previousChallengeId,
-                    max(1, $previousChallenge['expires_at'] - now()->timestamp)
-                );
-            } else {
-                Cache::forget($activeKey);
-            }
+        $queuedForRetry = false;
 
-            Log::error('Expense payment confirmation job could not be queued.', [
+        try {
+            $delivery->send($student, $code, self::CONFIRMATION_CODE_MINUTES);
+        } catch (RuntimeException $exception) {
+            Log::warning('Direct expense payment confirmation delivery failed; queuing a retry.', [
                 'student_id' => $studentId,
                 'expense_id' => $expenseId,
                 'exception' => get_class($exception),
             ]);
 
-            return response()->json([
-                'message' => 'The confirmation code could not be queued. Please try again.',
-            ], 503);
+            try {
+                SendExpensePaymentConfirmationCode::dispatch(
+                    $studentId,
+                    $code,
+                    self::CONFIRMATION_CODE_MINUTES
+                )->onConnection('database');
+                $queuedForRetry = true;
+            } catch (Throwable $queueException) {
+                Cache::forget($this->paymentConfirmationKey($challengeId));
+                if (is_array($previousChallenge) && ($previousChallenge['expires_at'] ?? 0) > now()->timestamp) {
+                    Cache::put(
+                        $activeKey,
+                        $previousChallengeId,
+                        max(1, $previousChallenge['expires_at'] - now()->timestamp)
+                    );
+                } else {
+                    Cache::forget($activeKey);
+                }
+
+                Log::error('Expense payment confirmation job could not be queued.', [
+                    'student_id' => $studentId,
+                    'expense_id' => $expenseId,
+                    'exception' => get_class($queueException),
+                ]);
+
+                return response()->json([
+                    'message' => 'The confirmation code could not be sent. Please try again.',
+                ], 503);
+            }
         }
 
         if (is_string($previousChallengeId)) {
@@ -251,9 +264,12 @@ class ExpensePaymentController extends Controller
         }
 
         return response()->json([
-            'message' => 'Code has been sent.',
+            'message' => $queuedForRetry
+                ? 'Confirmation code queued for retry.'
+                : 'Code has been sent.',
             'challenge_id' => $challengeId,
             'expires_in_minutes' => self::CONFIRMATION_CODE_MINUTES,
+            'queued_for_retry' => $queuedForRetry,
         ], 202);
     }
 
