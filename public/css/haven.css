@@ -2,6 +2,11 @@
     border-radius: 50rem !important;
 }
 
+.swal2-popup .swal2-styled,
+.swal-modal .swal-button {
+    border-radius: 50rem !important;
+}
+
 .pt-6{
     padding: 0 2em !important;
 }
