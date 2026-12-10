@@ -72,6 +72,26 @@ class ExpensePaymentPermissionsTest extends TestCase
         $this->assertStringContainsString('Expense payments', view('layouts.partials.main_nav')->render());
     }
 
+    public function test_modal_markup_is_omitted_when_disabled(): void
+    {
+        $html = view('expenses.partials.reportModal', ['renderModal' => false])->render();
+
+        $this->assertStringNotContainsString('id="customDateModal"', $html);
+        $this->assertStringNotContainsString('class="modal-body"', $html);
+    }
+
+    public function test_expense_payment_page_renders_accessible_table_skeleton(): void
+    {
+        $role = Role::create(['name' => 'payment-skeleton-reader', 'guard_name' => 'web']);
+        $role->givePermissionTo('view expense payments');
+        $this->authenticate($role);
+
+        $this->get('/expense-payments')
+            ->assertOk()
+            ->assertSee('expense-payment-skeleton')
+            ->assertSee('aria-label="Loading expense payments"', false);
+    }
+
     public function test_recording_and_deletion_are_independent(): void
     {
         $role = Role::create(['name' => 'payment-clerk', 'guard_name' => 'web']);

@@ -26,7 +26,6 @@
                 <h5 class="modal-title text-white" id="customDateModalLabel">Select Custom Date Range</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            @endif
             <div class="modal-body">
                 <label for="start_date">From:</label>
                 <input type="date" id="start_date" v-model="startDate" class="form-control" required>
@@ -42,3 +41,4 @@
         </div>
     </div>
 </div>
+@endif
