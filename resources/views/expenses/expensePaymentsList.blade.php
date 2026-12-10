@@ -50,7 +50,7 @@
 
                 <!-- DataTable -->
                 <div v-show="!loadingData" class="table-responsive">
-                <table id="expensePaymentsTable" class="table table-bordered table-striped table-vcenter">
+                <table id="expensePaymentsTable" ref="tableElement" class="table table-bordered table-striped table-vcenter">
                     <thead class="thead-dark">
                     <tr>
                         <th class="text-center" style="min-width: 7em;">Actions</th>
@@ -78,7 +78,7 @@
             const period = ref(" ");
             const startDate = ref('');
             const endDate = ref('');
-            const tableElement = document.getElementById('expensePaymentsTable');
+            const tableElement = ref(null);
 
             const reloadTable = (val) => {
               status.value = val;
@@ -238,7 +238,7 @@
               const trigger = event.target instanceof Element
                 ? event.target.closest('[data-action="delete-payment"]')
                 : null;
-              if (!trigger || !tableElement?.contains(trigger)) return;
+              if (!trigger || !tableElement.value?.contains(trigger)) return;
 
               event.preventDefault();
               if (trigger.dataset.action === 'delete-payment') {
@@ -247,17 +247,17 @@
             };
 
             onMounted(() => {
-              if (!tableElement) {
+              if (!tableElement.value) {
                 throw new Error('Expense payments table was not found.');
               }
-              tableElement.addEventListener('click', handleActionClick);
+              tableElement.value.addEventListener('click', handleActionClick);
               nextTick(() => {
                 getExpensePayments();
               });
             });
 
             onUnmounted(() => {
-              tableElement?.removeEventListener('click', handleActionClick);
+              tableElement.value?.removeEventListener('click', handleActionClick);
               if ($.fn.DataTable.isDataTable('#expensePaymentsTable')) {
                 $('#expensePaymentsTable').DataTable().destroy();
               }
@@ -266,6 +266,7 @@
             return {
                 reloadTable,
                 loadingData,
+                tableElement,
                 deletePayment,
                 handlePeriodChange,
                 downloadSummary,
