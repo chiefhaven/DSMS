@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\LoginAttempt;
 use App\Providers\RouteServiceProvider;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 class LoginController extends Controller
 {
@@ -20,7 +23,10 @@ class LoginController extends Controller
     |
     */
 
-    use AuthenticatesUsers;
+    use AuthenticatesUsers {
+        sendFailedLoginResponse as protected sendDefaultFailedLoginResponse;
+        sendLockoutResponse as protected sendDefaultLockoutResponse;
+    }
 
     protected $maxAttempts = 4;
 
@@ -31,6 +37,14 @@ class LoginController extends Controller
 
     protected function authenticated(Request $request, $user)
     {
+        LoginAttempt::create([
+            'login' => (string) $request->input($this->username()),
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'channel' => 'web',
+            'status' => 'success',
+        ]);
+
         $instructor = $user->instructor;
 
         if (
@@ -40,6 +54,51 @@ class LoginController extends Controller
         ) {
             $request->session()->put('open_vehicle_update_modal_after_login', true);
         }
+    }
+
+    protected function sendFailedLoginResponse(Request $request)
+    {
+        LoginAttempt::create([
+            'login' => (string) $request->input($this->username()),
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'channel' => 'web',
+            'status' => 'failed',
+            'reason' => 'invalid_credentials',
+        ]);
+
+        Log::warning('Failed login attempt', [
+            'login' => (string) $request->input($this->username()),
+            'ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'channel' => 'web',
+        ]);
+
+        return $this->sendDefaultFailedLoginResponse($request);
+    }
+
+    protected function sendLockoutResponse(Request $request)
+    {
+        $seconds = RateLimiter::availableIn($this->throttleKey($request));
+
+        LoginAttempt::create([
+            'login' => (string) $request->input($this->username()),
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'channel' => 'web',
+            'status' => 'blocked',
+            'reason' => 'rate_limited',
+        ]);
+
+        Log::warning('Login attempt blocked by rate limiter', [
+            'login' => (string) $request->input($this->username()),
+            'ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'channel' => 'web',
+            'retry_after_seconds' => $seconds,
+        ]);
+
+        return $this->sendDefaultLockoutResponse($request);
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Http\Controllers\InvoiceSettingController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\LoginAttemptController;
 use App\Http\Controllers\knowledgeController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,4 +36,7 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::resource('roles', RoleController::class)->except('show');
+    Route::get('login-attempts', [LoginAttemptController::class, 'index'])
+        ->middleware('permission:view administrators')
+        ->name('login-attempts.index');
 });

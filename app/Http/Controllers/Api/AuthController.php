@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 use Illuminate\Cache\RateLimiter;
 
 use App\Models\User;
+use App\Models\LoginAttempt;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\NotificationController;
@@ -49,6 +50,23 @@ class AuthController extends Controller
 
         // Rate limiting - check before validation to prevent resource waste
         if ($rateLimiter->tooManyAttempts($key, 4)) {
+            LoginAttempt::create([
+                'login' => (string) ($request->login ?? ''),
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'channel' => 'api',
+                'status' => 'blocked',
+                'reason' => 'rate_limited',
+            ]);
+
+            Log::warning('Login attempt blocked by rate limiter', [
+                'login' => (string) ($request->login ?? ''),
+                'ip' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'channel' => 'api',
+                'retry_after_seconds' => $rateLimiter->availableIn($key),
+            ]);
+
             return $this->sendErrorResponse(
                 'Too many login attempts. Please try again in ' .
                 $rateLimiter->availableIn($key) . ' seconds.',
@@ -81,6 +99,25 @@ class AuthController extends Controller
         if ($user && Hash::check($request->password, $user->password)) {
             // Check if user is active/verified
             if (!$this->isUserActive($user)) {
+                $rateLimiter->hit($key);
+
+                LoginAttempt::create([
+                    'login' => $loginInput,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                    'channel' => 'api',
+                    'status' => 'failed',
+                    'reason' => 'inactive_account',
+                ]);
+
+                Log::warning('Failed login attempt', [
+                    'login' => $loginInput,
+                    'ip' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                    'channel' => 'api',
+                    'reason' => 'inactive_account',
+                ]);
+
                 return $this->sendErrorResponse(
                     'Account is not active or verified.',
                     403
@@ -89,6 +126,14 @@ class AuthController extends Controller
 
             // Clear rate limiter on successful login
             $rateLimiter->clear($key);
+
+            LoginAttempt::create([
+                'login' => $loginInput,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'channel' => 'api',
+                'status' => 'success',
+            ]);
 
             // Log successful login
             Log::info('User logged in successfully', [
@@ -119,6 +164,15 @@ class AuthController extends Controller
 
         // Record failed attempt
         $rateLimiter->hit($key);
+
+        LoginAttempt::create([
+            'login' => $loginInput,
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'channel' => 'api',
+            'status' => 'failed',
+            'reason' => 'invalid_credentials',
+        ]);
 
         // Log failed attempt
         Log::warning('Failed login attempt', [

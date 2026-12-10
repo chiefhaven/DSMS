@@ -47,10 +47,11 @@
         $isExpensePaymentsActive = request()->is('expense-payments*');
         $isExpenseTypesActive = request()->is('expense-types*');
 
-        $isUsersMenuActive = request()->is('administrators*') || request()->is('instructors*') || request()->is('roles*');
+        $isUsersMenuActive = request()->is('administrators*') || request()->is('instructors*') || request()->is('roles*') || request()->is('login-attempts*');
         $isAdministratorsActive = request()->is('administrators*');
         $isInstructorsActive = request()->is('instructors*');
         $isRolesActive = request()->is('roles*');
+        $isLoginAttemptsActive = request()->is('login-attempts*');
 
         $isHrmMenuActive = request()->is('hrm/*') || request()->routeIs('payroll.*') || request()->routeIs('hr-departments.*') || request()->routeIs('designations.*') || request()->routeIs('leaves.*') || request()->routeIs('hrm.settings');
         $isPayrollActive = request()->routeIs('payroll.*') || request()->is('hrm/payroll*');
@@ -275,6 +276,7 @@
                 <ul class="nav-main-submenu">
                     @can('view administrators')
                         <li class="nav-main-item"><a class="nav-main-link {{ $isAdministratorsActive ? 'active' : '' }}" href="{{ route('administrators.index') }}"><span class="nav-main-link-name">Administrators</span></a></li>
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isLoginAttemptsActive ? 'active' : '' }}" href="{{ route('login-attempts.index') }}"><span class="nav-main-link-name">Login activity</span></a></li>
                     @endcan
                     @can('view instructors')
                         <li class="nav-main-item"><a class="nav-main-link {{ $isInstructorsActive ? 'active' : '' }}" href="{{ route('instructors.index') }}"><span class="nav-main-link-name">Instructors</span></a></li>
