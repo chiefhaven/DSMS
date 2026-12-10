@@ -5,12 +5,12 @@
     <div class="bg-body-light">
         <div class="content content-full">
             <div class="d-flex align-items-center gap-2">
-                <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Students</h1>
-                @if(Session::has('message'))
-                    <div class="alert alert-info mb-0">
-                        {{ Session::get('message') }}
-                    </div>
-                @endif
+                <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">{{ $studentStatus === 'unenrolled' ? 'Not enrolled students' : 'Students' }}</h1>
+                @if ($studentStatus === 'unenrolled')
+                    <x-actions-dropdown>
+                        <a href="{{ route('students') }}" class="dropdown-item">All students</a>
+                    </x-actions-dropdown>
+                @else
                     @canany(['create students', 'generate student reports', 'approve student TRN'])
                         <x-actions-dropdown>
                             @can('create students')
@@ -30,6 +30,12 @@
                             @endcan
                         </x-actions-dropdown>
                     @endcanany
+                @endif
+                @if(Session::has('message'))
+                    <div class="alert alert-info mb-0">
+                        {{ Session::get('message') }}
+                    </div>
+                @endif
             </div>
         </div>
     </div>
@@ -37,6 +43,78 @@
     <div class="content content-full" id="students">
 
         @can('view all students')
+        @if ($studentStatus === 'unenrolled')
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm rounded-3 h-100 stat-card"
+                     @click="filterEnrollmentStatus('not-enrolled-yet')"
+                     style="cursor: pointer;">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="rounded-circle bg-secondary bg-opacity-10 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
+                                <i class="fa fa-user-slash text-secondary"></i>
+                            </div>
+                            <div class="text-end">
+                                <div class="fw-bold fs-4 text-dark lh-1">{{ $notEnrolledYetCount }}</div>
+                                <div class="fs-xs text-muted text-uppercase tracking-wide mt-1">Not enrolled yet</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm rounded-3 h-100 stat-card"
+                     @click="filterEnrollmentStatus('reviewing')"
+                     style="cursor: pointer;">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="rounded-circle bg-info bg-opacity-10 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
+                                <i class="fa fa-search text-info"></i>
+                            </div>
+                            <div class="text-end">
+                                <div class="fw-bold fs-4 text-dark lh-1">{{ $reviewingCount }}</div>
+                                <div class="fs-xs text-muted text-uppercase tracking-wide mt-1">Reviewing</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm rounded-3 h-100 stat-card"
+                     @click="filterEnrollmentStatus('waiting-approval')"
+                     style="cursor: pointer;">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="rounded-circle bg-warning bg-opacity-10 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
+                                <i class="fa fa-hourglass-half text-warning"></i>
+                            </div>
+                            <div class="text-end">
+                                <div class="fw-bold fs-4 text-dark lh-1">{{ $waitingApprovalCount }}</div>
+                                <div class="fs-xs text-muted text-uppercase tracking-wide mt-1">Waiting approval</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm rounded-3 h-100 stat-card"
+                     @click="filterEnrollmentStatus('returned-for-corrections')"
+                     style="cursor: pointer;">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="rounded-circle bg-danger bg-opacity-10 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
+                                <i class="fa fa-undo text-danger"></i>
+                            </div>
+                            <div class="text-end">
+                                <div class="fw-bold fs-4 text-dark lh-1">{{ $returnedForCorrectionsCount }}</div>
+                                <div class="fs-xs text-muted text-uppercase tracking-wide mt-1">Returned for corrections</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @else
         {{-- Stat Cards --}}
         <div class="row g-3 mb-4">
             <!-- Active Students -->
@@ -183,6 +261,7 @@
                 </div>
             </div>
         </div>
+        @endif
         @endcan
 
         {{-- Students Table --}}
@@ -498,7 +577,8 @@
     <script>
         const students = createApp({
             setup() {
-                const status = ref(@json(request()->query('status') === 'unenrolled' ? 'unenrolled' : 'active'));
+                const status = ref(@json($studentStatus));
+                const enrollmentStatus = ref('');
                 const showStatusChangeModal = ref(false);
                 const studentId = ref(null);
                 const studentName = ref('');
@@ -535,7 +615,14 @@
                         $('#studentsTable').DataTable().ajax.reload(() => {
                             hideSkeleton();
                         });
+                    } else {
+                        getStudents();
                     }
+                };
+
+                const filterEnrollmentStatus = (val) => {
+                    enrollmentStatus.value = val;
+                    reloadTable();
                 };
 
                 const getStudents = () => {
@@ -558,7 +645,12 @@
                                 const csrfToken = $('meta[name="csrf-token"]').attr('content');
                                 axios.defaults.headers.common['X-CSRF-TOKEN'] = csrfToken;
                                 const response = await axios.get('/fetch-students', {
-                                    params: { ...data, status: status.value },
+                                    params: {
+                                        ...data,
+                                        status: status.value,
+                                        unenrolled_only: @json($studentStatus === 'unenrolled'),
+                                        enrollment_status: enrollmentStatus.value
+                                    },
                                     withCredentials: true,
                                     headers: {
                                         'X-CSRF-TOKEN': csrfToken
@@ -749,6 +841,7 @@
                 };
 
                 return {
+                    filterEnrollmentStatus,
                     reloadTable,
                     saveStatusChange,
                     closeStatusChangeModal,

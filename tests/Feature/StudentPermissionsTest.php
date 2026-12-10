@@ -236,6 +236,59 @@ class StudentPermissionsTest extends TestCase
         );
     }
 
+    public function test_unenrolled_students_have_a_dedicated_page_and_legacy_filter_redirects(): void
+    {
+        DB::table('students')->insert([
+            ['id' => 'unenrolled-pending', 'fname' => 'Pending', 'status' => 'Pending', 'course_id' => null, 'fleet_id' => null, 'classroom_id' => null, 'trainingLevel_id' => null, 'created_at' => now()],
+            ['id' => 'unenrolled-finished', 'fname' => 'Finished', 'status' => 'Finished', 'course_id' => null, 'fleet_id' => null, 'classroom_id' => null, 'trainingLevel_id' => null, 'created_at' => now()],
+            ['id' => 'unenrolled-reviewing', 'fname' => 'Reviewing', 'status' => 'In progress', 'course_id' => null, 'fleet_id' => null, 'classroom_id' => null, 'trainingLevel_id' => null, 'created_at' => now()],
+            ['id' => 'unenrolled-waiting', 'fname' => 'Waiting', 'status' => 'In progress', 'course_id' => null, 'fleet_id' => null, 'classroom_id' => null, 'trainingLevel_id' => null, 'created_at' => now()],
+            ['id' => 'unenrolled-returned', 'fname' => 'Returned', 'status' => 'In progress', 'course_id' => null, 'fleet_id' => null, 'classroom_id' => null, 'trainingLevel_id' => null, 'created_at' => now()],
+            ['id' => 'enrolled-student', 'fname' => 'Enrolled', 'status' => 'In progress', 'course_id' => 'course-one', 'fleet_id' => 'fleet-one', 'classroom_id' => null, 'trainingLevel_id' => null, 'created_at' => now()],
+        ]);
+        DB::table('invoices')->insert([
+            ['id' => 'reviewing-invoice', 'student_id' => 'unenrolled-reviewing', 'status' => 'pending_review'],
+            ['id' => 'waiting-invoice', 'student_id' => 'unenrolled-waiting', 'status' => 'reviewed'],
+            ['id' => 'returned-invoice', 'student_id' => 'unenrolled-returned', 'status' => 'rejected'],
+        ]);
+        $this->authenticate('financeAdmin');
+
+        $this->get(route('students.unenrolled'))
+            ->assertOk()
+            ->assertViewIs('students.students')
+            ->assertViewHas('studentStatus', 'unenrolled')
+            ->assertViewHas('notEnrolledYetCount', 4)
+            ->assertViewHas('reviewingCount', 1)
+            ->assertViewHas('waitingApprovalCount', 1)
+            ->assertViewHas('returnedForCorrectionsCount', 1)
+            ->assertSee('Not enrolled students')
+            ->assertSee('Not enrolled yet')
+            ->assertSee('Reviewing')
+            ->assertSee('Waiting approval')
+            ->assertSee('Returned for corrections')
+            ->assertSee('Actions')
+            ->assertDontSee('Students report')
+            ->assertDontSee('TRN approvals');
+
+        $this->get('/students?status=unenrolled')
+            ->assertRedirect(route('students.unenrolled'));
+
+        $finishedUnenrolled = $this->getJson('/fetch-students?status=finished&unenrolled_only=1&draw=1&start=0&length=25')
+            ->assertOk();
+        $this->assertSame(1, $finishedUnenrolled->json('recordsFiltered'));
+        $this->assertSame(
+            ['unenrolled-finished'],
+            collect($finishedUnenrolled->json('data'))->pluck('id')->all()
+        );
+
+        $reviewingUnenrolled = $this->getJson('/fetch-students?status=unenrolled&unenrolled_only=1&enrollment_status=reviewing&draw=1&start=0&length=25')
+            ->assertOk();
+        $this->assertSame(
+            ['unenrolled-reviewing'],
+            collect($reviewingUnenrolled->json('data'))->pluck('id')->all()
+        );
+    }
+
     public function test_unenrolled_student_default_sort_is_created_at_oldest_first(): void
     {
         DB::table('students')->insert([
@@ -551,7 +604,7 @@ class StudentPermissionsTest extends TestCase
         auth()->user()->setRelation('notifications', collect());
         auth()->user()->setRelation('unreadNotifications', collect());
 
-        $this->view('students.students', ['fleet' => collect(), 'errors' => new ViewErrorBag()])
+        $this->view('students.students', ['fleet' => collect(), 'errors' => new ViewErrorBag(), 'studentStatus' => 'active'])
             ->assertDontSee('Add student')
             ->assertDontSee('Students report')
             ->assertDontSee('id="change-status"', false);
@@ -565,7 +618,7 @@ class StudentPermissionsTest extends TestCase
         auth()->user()->setRelation('notifications', collect());
         auth()->user()->setRelation('unreadNotifications', collect());
 
-        $this->view('students.students', ['fleet' => collect(), 'errors' => new ViewErrorBag()])
+        $this->view('students.students', ['fleet' => collect(), 'errors' => new ViewErrorBag(), 'studentStatus' => 'active'])
             ->assertSee('id="editStudentTrnModal"', false)
             ->assertSee('id="startTrnCamera"', false)
             ->assertSee('id="captureTrnPicture"', false)

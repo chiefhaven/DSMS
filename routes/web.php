@@ -42,10 +42,10 @@ use Nette\Schema\Expect;
 |
 */
 
-Route::post('/', [HomeController::class,'index'])->middleware(['auth', 'can:view-dashboard'])->name('dashboard.submit');
+Route::post('/', [HomeController::class,'index'])->middleware('auth')->name('dashboard.submit');
 Route::get('/summaryData', [HomeController::class,'summaryData'])->middleware(['auth', 'permission:access management'])->name('summaryData');
 Route::get('/instructorSummaryData', [HomeController::class,'instructorSummaryData'])->middleware(['auth'])->name('instructorSummaryData');
-Route::get('/', [HomeController::class,'index'])->middleware(['auth', 'can:view-dashboard'])->name('dashboard.home');
+Route::get('/', [HomeController::class,'index'])->middleware('auth')->name('dashboard.home');
 Route::get('/my-hrm', [InstructorController::class, 'myHrm'])->middleware('auth')->name('instructor.my-hrm');
 Route::post('/my-hrm/leave-requests', [LeaveRequestController::class, 'store'])->middleware('auth')->name('instructor.leave-requests.store');
 Route::post('/my-hrm/leave-requests/{leaveRequest}/cancel', [LeaveRequestController::class, 'cancel'])->middleware('auth')->name('instructor.leave-requests.cancel');
@@ -248,7 +248,7 @@ Route::get('/expense-payment-receipt/{id}', [ExpenseController::class, 'download
 Route::get('/expense-payment-report/{expense}', [ExpenseController::class, 'expensePaymentReport'])->middleware('auth')->name('expense-payment-report');
 
 
-Route::get('/dashboard', [HomeController::class,'index'])->middleware(['auth', 'can:view-dashboard'])->name('dashboard');
+Route::get('/dashboard', [HomeController::class,'index'])->middleware('auth')->name('dashboard');
 
 //Announcement routes
 Route::get('/send-announcement', [AnnouncementController::class,'create'])->middleware(['auth'])->name('send-announcement');

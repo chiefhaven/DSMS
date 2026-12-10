@@ -11,7 +11,8 @@
 
         $isStudentsMenuActive = request()->is('students*') || request()->is('invoices*') || request()->is('payments*');
         $isStudentsActive = request()->is('students') || request()->is('students/*');
-        $isUnenrolledStudentsActive = $isStudentsActive && request()->query('status') === 'unenrolled';
+        $isUnenrolledStudentsActive = request()->routeIs('students.unenrolled')
+            || ($isStudentsActive && request()->query('status') === 'unenrolled');
         $isAddStudentActive = request()->routeIs('students.create');
         $isInvoicesActive = request()->is('invoices*');
         $isPaymentsActive = request()->is('payments*');
@@ -111,7 +112,7 @@
                         </a>
                     </li>
                     <li class="nav-main-item">
-                        <a class="nav-main-link {{ $isUnenrolledStudentsActive ? 'active' : '' }}" href="{{ url('/students?status=unenrolled') }}">
+                        <a class="nav-main-link {{ $isUnenrolledStudentsActive ? 'active' : '' }}" href="{{ route('students.unenrolled') }}">
                             <span class="nav-main-link-name">Not enrolled</span>
                         </a>
                     </li>

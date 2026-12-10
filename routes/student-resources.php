@@ -36,6 +36,10 @@ Route::post('students/trn-approvals/{approval}/reject', [StudentController::clas
     ->middleware(['auth', 'permission:approve student TRN'])
     ->name('students.trn-approvals.reject');
 
+Route::get('students/unenrolled', [StudentController::class, 'unenrolled'])
+    ->middleware('auth')
+    ->name('students.unenrolled');
+
 Route::resource('students', StudentController::class)
     ->parameters(['students' => 'student'])
     ->middleware('auth');

@@ -25,7 +25,7 @@ class SensitiveReadAuthorizationTest extends TestCase
         ]);
 
         (require base_path('vendor/spatie/laravel-permission/database/migrations/create_permission_tables.php.stub'))->up();
-        foreach (['superAdmin', 'Super-Admin', 'admin', 'financeAdmin', 'instructor', 'instructorManager', 'student'] as $name) {
+        foreach (['superAdmin', 'Super-Admin', 'admin', 'financeAdmin', 'Finance Assistant', 'instructor', 'instructorManager', 'student'] as $name) {
             Role::create(['name' => $name, 'guard_name' => 'web']);
         }
         (require base_path('database/migrations/2026_11_11_120000_seed_access_permissions.php'))->up();
@@ -121,6 +121,23 @@ class SensitiveReadAuthorizationTest extends TestCase
         $this->get('/dashboard')->assertOk()->assertSee('id="dashboardApp"', false);
     }
 
+    public function test_user_without_dashboard_permission_gets_a_limited_dashboard(): void
+    {
+        $this->authenticate('Finance Assistant', false);
+        $this->prepareDashboardViewUser();
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Authorization test')
+            ->assertSee('Use the navigation menu to access the features available to your account.')
+            ->assertDontSee('id="dashboardApp"', false)
+            ->assertDontSee('id="dashboardSummary"', false);
+
+        $this->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Authorization test');
+    }
+
     /** @dataProvider instructorDashboardRoutes */
     public function test_instructor_can_load_their_dashboard_without_management_data(string $method, string $path, bool $alsoAdmin): void
     {
@@ -191,14 +208,15 @@ class SensitiveReadAuthorizationTest extends TestCase
         ];
     }
 
-    public function test_instructor_without_portal_permission_cannot_access_dashboard(): void
+    public function test_instructor_without_portal_permission_gets_a_limited_dashboard(): void
     {
         Role::findByName('instructor', 'web')->revokePermissionTo('access portal');
         $this->authenticate('instructor', false);
+        $this->prepareDashboardViewUser();
 
-        $this->getJson('/dashboard')->assertForbidden();
-        $this->getJson('/')->assertForbidden();
-        $this->postJson('/')->assertForbidden();
+        $this->get('/dashboard')->assertOk()->assertSee('Authorization test');
+        $this->get('/')->assertOk()->assertSee('Authorization test');
+        $this->post('/')->assertOk()->assertSee('Authorization test');
     }
 
     /** @dataProvider studentDashboardRoutes */
@@ -239,14 +257,15 @@ class SensitiveReadAuthorizationTest extends TestCase
         ];
     }
 
-    public function test_student_without_portal_permission_cannot_access_dashboard(): void
+    public function test_student_without_portal_permission_gets_a_limited_dashboard(): void
     {
         Role::findByName('student', 'web')->revokePermissionTo('access portal');
         $this->authenticate('student', false);
+        $this->prepareDashboardViewUser();
 
-        $this->getJson('/dashboard')->assertForbidden();
-        $this->getJson('/')->assertForbidden();
-        $this->postJson('/')->assertForbidden();
+        $this->get('/dashboard')->assertOk()->assertSee('Authorization test');
+        $this->get('/')->assertOk()->assertSee('Authorization test');
+        $this->post('/')->assertOk()->assertSee('Authorization test');
     }
 
     public static function dashboardRoles(): array
@@ -290,7 +309,7 @@ class SensitiveReadAuthorizationTest extends TestCase
         foreach (self::sensitiveRoutes() as $name => [$path, $financial]) {
             $roles = [null, 'student', 'instructor', 'instructorManager'];
             if (in_array($path, ['/dashboard', '/'], true)) {
-                $roles = [null, 'instructorManager'];
+                $roles = [null];
             }
             if (!$financial) {
                 $roles[] = 'financeAdmin';
@@ -334,5 +353,15 @@ class SensitiveReadAuthorizationTest extends TestCase
         } else {
             $this->actingAs($user, 'web');
         }
+    }
+
+    private function prepareDashboardViewUser(): void
+    {
+        $user = auth()->user();
+        $user->setRelation('administrator', null);
+        $user->setRelation('instructor', null);
+        $user->setRelation('student', null);
+        $user->setRelation('notifications', collect());
+        $user->setRelation('unreadNotifications', collect());
     }
 }

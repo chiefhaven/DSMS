@@ -37,9 +37,11 @@ use Yajra\DataTables\Facades\DataTables;
 
 class StudentController extends Controller
 {
+    private const UNENROLLED_REVIEW_INVOICE_STATUSES = ['pending_review', 'reviewed', 'rejected'];
+
     public function __construct()
     {
-        $this->middleware('permission:view students')->only(['index', 'fetchStudents', 'fetchInstructorStudents', 'show', 'search']);
+        $this->middleware('permission:view students')->only(['index', 'unenrolled', 'fetchStudents', 'fetchInstructorStudents', 'show', 'search']);
         $this->middleware('permission:view students')->only('trnPicture');
         $this->middleware('permission:create students')->only(['create', 'store']);
         $this->middleware('permission:edit students')->only(['edit', 'update']);
@@ -145,11 +147,15 @@ class StudentController extends Controller
         $search = $request->input('search.value'); // This is the global search input
 
         $status = $request->status;
+        $unenrolledOnly = $request->boolean('unenrolled_only') || $status === 'unenrolled';
+        $enrollmentStatus = $request->input('enrollment_status');
 
         $students = $this->readableStudents()->with(['user', 'course', 'fleet', 'invoice', 'classroom', 'trainingLevel'])
+            ->when($unenrolledOnly, function ($query) {
+                $query->whereNull('course_id');
+            })
             ->when($status === 'unenrolled', function ($query) {
-                $query->whereNull('course_id')
-                    ->where('status', '!=', 'Finished');
+                $query->where('status', '!=', 'Finished');
             })
             ->when($status === 'active', function ($query) {
                 $query->where(function ($q) {
@@ -165,6 +171,15 @@ class StudentController extends Controller
             ->when($status === 'finished', function ($query) {
                 $query->where('status', 'Finished');
             })
+            ->when($status === 'pending', function ($query) {
+                $query->where('status', 'Pending');
+            })
+            ->when($status === 'in-progress', function ($query) {
+                $query->where('status', 'In progress');
+            })
+            ->when($status === 'cancelled', function ($query) {
+                $query->where('status', 'Cancelled');
+            })
             ->when($status === 'theory', function ($query) {
                 $traingingLevel = TrainingLevel::where('name', 'theory')->first()->id;
                 $query->where('trainingLevel_id', $traingingLevel)
@@ -176,6 +191,10 @@ class StudentController extends Controller
                     ->where('status', '!=', 'Finished');
             })
             ->orderBy('created_at', 'asc');
+
+        if ($unenrolledOnly && is_string($enrollmentStatus)) {
+            $students = $this->filterByUnenrolledEnrollmentStatus($students, $enrollmentStatus);
+        }
 
         // Apply the search filter to the 'fname', 'mname', and 'sname' columns
         if ($search) {
@@ -522,17 +541,70 @@ class StudentController extends Controller
             ->make(true);
     }
 
-    public function index()
+    public function index(Request $request)
+    {
+        if ($request->query('status') === 'unenrolled') {
+            return redirect()->route('students.unenrolled');
+        }
+
+        return $this->studentList('active');
+    }
+
+    public function unenrolled()
+    {
+        return $this->studentList('unenrolled');
+    }
+
+    private function studentList(string $studentStatus)
     {
         $readableStudents = $this->readableStudents();
         try {
             $fleet = Fleet::all();
             $students = (clone $readableStudents)->with('User')->latest('created_at')->get();
 
-            $theoryCount = $this->studentLevelCount($readableStudents, 'theory');
-            $practicalCount = $this->studentLevelCount($readableStudents, 'practical');
+            $theoryCount = 0;
+            $practicalCount = 0;
+            $notEnrolledYetCount = null;
+            $reviewingCount = null;
+            $waitingApprovalCount = null;
+            $returnedForCorrectionsCount = null;
 
-            return view('students.students', compact('students', 'fleet', 'theoryCount', 'practicalCount'));
+            if ($studentStatus === 'unenrolled') {
+                $unenrolledStudents = (clone $readableStudents)
+                    ->whereNull('course_id')
+                    ->where('status', '!=', 'Finished');
+                $notEnrolledYetCount = $this->filterByUnenrolledEnrollmentStatus(
+                    clone $unenrolledStudents,
+                    'not-enrolled-yet'
+                )->count();
+                $reviewingCount = $this->filterByUnenrolledEnrollmentStatus(
+                    clone $unenrolledStudents,
+                    'reviewing'
+                )->count();
+                $waitingApprovalCount = $this->filterByUnenrolledEnrollmentStatus(
+                    clone $unenrolledStudents,
+                    'waiting-approval'
+                )->count();
+                $returnedForCorrectionsCount = $this->filterByUnenrolledEnrollmentStatus(
+                    clone $unenrolledStudents,
+                    'returned-for-corrections'
+                )->count();
+            } else {
+                $theoryCount = $this->studentLevelCount($readableStudents, 'theory');
+                $practicalCount = $this->studentLevelCount($readableStudents, 'practical');
+            }
+
+            return view('students.students', compact(
+                'students',
+                'fleet',
+                'theoryCount',
+                'practicalCount',
+                'notEnrolledYetCount',
+                'reviewingCount',
+                'waitingApprovalCount',
+                'returnedForCorrectionsCount',
+                'studentStatus'
+            ));
 
         } catch (ModelNotFoundException $e) {
             Alert::error(__('No students'), $e->getMessage());
@@ -544,7 +616,6 @@ class StudentController extends Controller
             return redirect('/');
         }
     }
-
 
     /**
      * Show the form for creating a new resource.
@@ -1221,6 +1292,25 @@ class StudentController extends Controller
             ['Cache-Control' => 'private, no-store'],
             'inline'
         );
+    }
+
+    private function filterByUnenrolledEnrollmentStatus(Builder $students, string $status): Builder
+    {
+        switch ($status) {
+            case 'reviewing':
+                return $students->whereHas('invoice', fn ($query) => $query->where('status', 'pending_review'));
+            case 'waiting-approval':
+                return $students->whereHas('invoice', fn ($query) => $query->where('status', 'reviewed'));
+            case 'returned-for-corrections':
+                return $students->whereHas('invoice', fn ($query) => $query->where('status', 'rejected'));
+            case 'not-enrolled-yet':
+                return $students->whereDoesntHave('invoice', fn ($query) => $query->whereIn(
+                    'status',
+                    self::UNENROLLED_REVIEW_INVOICE_STATUSES
+                ));
+            default:
+                return $students;
+        }
     }
 
 

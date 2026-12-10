@@ -34,6 +34,13 @@ class HomeController extends Controller
         ]);
 
         $user = Auth::user();
+
+        if (!$user->can('view-dashboard')) {
+            return view('dashboard.limited', [
+                'title' => 'Dashboard',
+            ]);
+        }
+
         $openVehicleUpdateModalAfterLogin = (bool) $request->session()
             ->pull('open_vehicle_update_modal_after_login', false);
 
