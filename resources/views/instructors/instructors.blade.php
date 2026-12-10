@@ -46,7 +46,7 @@
               </div>
           </div>
           <div class="card-body p-0 position-relative">
-              <div id="instructors-table-error" class="alert alert-danger m-3" role="alert" v-if="tableError">{{ tableError }}</div>
+              <div id="instructors-table-error" class="alert alert-danger m-3" role="alert" v-if="tableError">@{{ tableError }}</div>
               <div id="instructors-skeleton" class="table-responsive p-3" aria-hidden="true" v-show="!tableReady && !tableError">
                   <table class="table table-vcenter align-middle mb-0 fs-sm w-100">
                       <thead class="bg-light">
