@@ -431,8 +431,8 @@ const app = createApp({
                     toast: true,
                 })
             } catch (error) {
-                console.error('Confirmation code queue error:', error)
-                showAlert('Could not queue confirmation code.', error.response?.data?.message || '', {
+                console.error('Confirmation code send error:', error)
+                showAlert('Could not send confirmation code.', error.response?.data?.message || '', {
                     icon: 'error',
                     toast: false,
                     confirmText: 'OK',
