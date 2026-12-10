@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use GuzzleHttp\Client;
 use RealRashid\SweetAlert\Facades\Alert;
 use App\Models\Student;
+use App\Models\User;
 use App\Models\notification_template;
 use App\Models\Setting;
 use Auth;
@@ -43,6 +44,131 @@ class NotificationController extends Controller
         'Other',
     ];
 
+    private const NOTIFICATION_CATEGORY_ACCESS = [
+        'Students' => [
+            'permissions' => [
+                'view students',
+                'view all students',
+                'view student',
+                'create students',
+                'Enroll students',
+                'view invoices',
+                'view own invoices',
+                'review invoices',
+                'approve invoices',
+            ],
+            'roles' => ['student'],
+        ],
+        'Expenses' => [
+            'permissions' => [
+                'view expenses',
+                'create expenses',
+                'edit expenses',
+                'review expenses',
+                'approve expenses',
+                'view expense types',
+                'view expense payments',
+                'record expense payments',
+                'view own fee payments',
+            ],
+            'roles' => [],
+        ],
+        'Payments' => [
+            'permissions' => [
+                'view fee payments',
+                'view all fee payments',
+                'view own fee payments',
+                'record fee payments',
+                'review fee payments',
+                'approve fee payments',
+                'view expense payments',
+                'record expense payments',
+                'view instructor payments',
+                'process instructor payments',
+            ],
+            'roles' => ['student'],
+        ],
+        'Payroll' => [
+            'permissions' => [
+                'view payroll',
+                'process payroll',
+                'review payroll',
+                'access payslip',
+            ],
+            'roles' => ['instructor'],
+        ],
+        'Attendance' => [
+            'permissions' => [
+                'view attendances',
+                'view all attendances',
+                'record attendances',
+                'create attendances',
+                'edit attendances',
+                'view bulk attendances',
+                'create bulk attendances',
+                'edit bulk attendances',
+                'download attendance reports',
+            ],
+            'roles' => ['student', 'instructor'],
+        ],
+        'Leave' => [
+            'permissions' => [
+                'view leaves',
+                'manage leave types',
+                'review leave requests',
+            ],
+            'roles' => ['instructor'],
+        ],
+        'Fleet' => [
+            'permissions' => [
+                'view fleet',
+                'create fleet',
+                'edit fleet',
+                'delete fleet',
+                'view vehicle locations',
+                'record vehicle locations',
+                'approve fleet updates',
+                'receive fleet due notifications',
+            ],
+            'roles' => ['instructor'],
+        ],
+        'MaLTIS Lesson' => [
+            'permissions' => [
+                'create maltis lesson records',
+                'edit maltis lesson records',
+                'delete maltis lesson records',
+                'review maltis lesson records',
+                'approve maltis lesson records',
+            ],
+            'roles' => ['student', 'instructor'],
+        ],
+        'Lessons' => [
+            'permissions' => [
+                'view lessons',
+                'create lessons',
+                'edit lessons',
+                'view schedules',
+                'create schedules',
+                'edit schedules',
+            ],
+            'roles' => ['student', 'instructor'],
+        ],
+        'Support' => [
+            'permissions' => [
+                'view student tickets',
+                'view all student tickets',
+                'view student ticket summaries',
+                'manage student tickets',
+                'create student tickets',
+                'reply to student tickets',
+                'close student tickets',
+                'reopen student tickets',
+                'assign student tickets',
+            ],
+            'roles' => ['student'],
+        ],
+    ];
+
     public function __construct()
     {
         $this->middleware('permission:send balance reminders')->only('balanceSMS');
@@ -56,21 +182,40 @@ class NotificationController extends Controller
     public function index()
     {
         $user = Auth::user();
+        $notificationCategories = $this->availableNotificationCategories($user);
 
         return view('notifications/notifications', [
-            'notificationCategories' => self::NOTIFICATION_CATEGORY_DISPLAY_ORDER,
-            'notificationCounts' => $this->notificationCounts($user),
+            'notificationCategories' => $notificationCategories,
+            'notificationCounts' => $this->notificationCounts($user, $notificationCategories),
         ]);
     }
 
-    private function notificationCounts($user): array
+    private function availableNotificationCategories(User $user): array
+    {
+        return array_values(array_filter(
+            self::NOTIFICATION_CATEGORY_DISPLAY_ORDER,
+            function (string $category) use ($user): bool {
+                if ($category === 'Other') {
+                    return true;
+                }
+
+                $access = self::NOTIFICATION_CATEGORY_ACCESS[$category];
+
+                return $user->hasAnyRole(['superAdmin', 'Super-Admin'])
+                    || $user->hasAnyRole($access['roles'])
+                    || $user->hasAnyPermission($access['permissions']);
+            }
+        ));
+    }
+
+    private function notificationCounts(User $user, array $categories): array
     {
         $counts = [
             'all' => $user->notifications()->count(),
             'unread' => $user->unreadNotifications()->count(),
         ];
 
-        foreach (self::NOTIFICATION_CATEGORY_DISPLAY_ORDER as $category) {
+        foreach ($categories as $category) {
             $query = $user->notifications()->whereNull('read_at');
             $this->applyNotificationCategoryFilter($query, $category);
             $counts[$category] = $query->count();
@@ -88,14 +233,14 @@ class NotificationController extends Controller
     public function loadNotifications(Request $request)
     {
         $user = Auth::user();
+        $availableCategories = $this->availableNotificationCategories($user);
 
         $validated = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
             'unread' => ['sometimes', 'boolean'],
             'category' => ['sometimes', 'string', Rule::in(array_merge(
                 ['all'],
-                array_keys(self::NOTIFICATION_CATEGORY_KEYWORDS),
-                ['Other']
+                $availableCategories
             ))],
         ]);
 
