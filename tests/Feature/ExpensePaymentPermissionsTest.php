@@ -137,19 +137,11 @@ class ExpensePaymentPermissionsTest extends TestCase
         ])->assertAccepted()
             ->assertJsonMissingPath('code')
             ->assertJsonPath('message', 'Code has been sent.')
-            ->assertJsonPath('queued_for_delivery', true);
+            ->assertJsonPath('queued_for_retry', false);
 
         $challengeId = $response->json('challenge_id');
         $this->assertSame(10, $response->json('expires_in_minutes'));
-        $queuedJob = null;
-        Queue::assertPushed(SendPaymentConfirmationCode::class, function ($job) use (&$queuedJob) {
-            $queuedJob = $job;
-
-            return $job->connection === 'database';
-        });
-        Notification::assertNothingSent();
-        Http::assertNothingSent();
-        $queuedJob->handle(app(\App\Services\ExpensePaymentConfirmationDelivery::class));
+        Queue::assertNothingPushed();
 
         $code = null;
         Notification::assertSentTo(
@@ -242,6 +234,30 @@ class ExpensePaymentPermissionsTest extends TestCase
         $this->actingAs(User::where('email', 'student@example.test')->first())
             ->get($receiptUrl)
             ->assertOk();
+    }
+
+    public function test_payment_confirmation_queues_a_retry_after_direct_delivery_fails(): void
+    {
+        $role = Role::create(['name' => 'payment-retry-clerk', 'guard_name' => 'web']);
+        $role->givePermissionTo('record expense payments');
+        $this->authenticate($role);
+        $this->createPaymentFixture();
+        Notification::fake();
+        Http::fake(['*' => Http::response([], 503)]);
+        Queue::fake();
+        $this->configurePaymentCodeDelivery();
+
+        $this->postJson('/api/studentExpensePayment/payment-student/payment-expense/request-code', [
+            'amount' => 25,
+        ])->assertAccepted()
+            ->assertJsonPath('message', 'Confirmation code queued for retry.')
+            ->assertJsonPath('queued_for_retry', true)
+            ->assertJsonMissingPath('code');
+
+        Queue::assertPushed(SendPaymentConfirmationCode::class, function ($job) {
+            return $job->connection === 'database';
+        });
+        Http::assertSentCount(1);
     }
 
     public function test_other_users_cannot_download_a_students_expense_receipt(): void
