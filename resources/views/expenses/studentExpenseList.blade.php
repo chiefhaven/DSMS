@@ -263,7 +263,7 @@ const app = createApp({
         const confirmationRecipient = studentPhoneDigits.length >= 3
             ? `***${studentPhoneDigits.slice(-3)}`
             : 'registered contacts'
-        const confirmationMessage = `Confirmation code sent to student... ${confirmationRecipient}`
+        const confirmationMessage = ref('')
 
         const showPaymentForm = ref(false)
         const selectedExpense = ref({})
@@ -422,11 +422,12 @@ const app = createApp({
                 )
 
                 confirmationChallengeId.value = response.data.challenge_id
+                confirmationMessage.value = `Confirmation code sent to student... ${confirmationRecipient}`
                 clearConfirmationCode()
                 form.payment_method = ''
                 paymentStep.value = 2
                 nextTick(() => focusConfirmationDigit(0))
-                showAlert(confirmationMessage, '', {
+                showAlert(confirmationMessage.value, '', {
                     icon: 'success',
                     toast: true,
                 })
