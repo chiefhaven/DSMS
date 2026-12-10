@@ -695,7 +695,7 @@
                             { data: 'email' },
                             { data: 'trn', className: 'student-trn-cell' }
                         ],
-                        order: [[6, 'asc']],
+                        order: [[6, @json($studentStatus === 'unenrolled' ? 'asc' : 'desc')]],
                         drawCallback: function () {
                             $('.change-status-btn').on('click', function () {
                                 const id = $(this).data('id');
