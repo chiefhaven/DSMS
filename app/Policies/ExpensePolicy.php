@@ -3,7 +3,7 @@
 namespace App\Policies;
 
 use App\Models\User;
-use App\Models\expense;
+use App\Models\Expense;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 class ExpensePolicy
@@ -25,7 +25,7 @@ class ExpensePolicy
      * Determine whether the user can view the model.
      *
      * @param  \App\Models\User  $user
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Auth\Access\Response|bool
      */
     public function view(User $user, expense $expense)
@@ -48,7 +48,7 @@ class ExpensePolicy
      * Determine whether the user can update the model.
      *
      * @param  \App\Models\User  $user
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Auth\Access\Response|bool
      */
     public function update(User $user, expense $expense)
@@ -60,7 +60,7 @@ class ExpensePolicy
      * Determine whether the user can delete the model.
      *
      * @param  \App\Models\User  $user
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Auth\Access\Response|bool
      */
     public function delete(User $user, expense $expense)
@@ -72,7 +72,7 @@ class ExpensePolicy
      * Determine whether the user can restore the model.
      *
      * @param  \App\Models\User  $user
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Auth\Access\Response|bool
      */
     public function restore(User $user, expense $expense)
@@ -84,7 +84,7 @@ class ExpensePolicy
      * Determine whether the user can permanently delete the model.
      *
      * @param  \App\Models\User  $user
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Auth\Access\Response|bool
      */
     public function forceDelete(User $user, expense $expense)

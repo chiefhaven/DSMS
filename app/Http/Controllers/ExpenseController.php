@@ -367,7 +367,7 @@ class ExpenseController extends Controller
     /**
      * Display the specified resource.
      *
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Http\Response
      */
     public function show(expense $expense)
@@ -384,7 +384,7 @@ class ExpenseController extends Controller
     /**
      * Display the specified resource.
      *
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Http\Response
      */
     public function reviewExpense(expense $expense)
@@ -433,7 +433,7 @@ class ExpenseController extends Controller
     /**
      * Show the form for editing the specified resource.
      *
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Http\Response
      */
     public function edit(expense $expense)
@@ -452,7 +452,7 @@ class ExpenseController extends Controller
      * Update the specified resource in storage.
      *
      * @param  \App\Http\Requests\UpdateexpenseRequest  $request
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Http\Response
      */
     public function update(UpdateexpenseRequest $request, Expense $expense)
@@ -555,7 +555,7 @@ class ExpenseController extends Controller
     /**
      * Remove the specified resource from storage.
      *
-     * @param  \App\Models\expense  $expense
+     * @param  \App\Models\Expense  $expense
      * @return \Illuminate\Http\Response
      */
     public function destroy(expense $expense)

@@ -27,7 +27,7 @@ use App\Http\Controllers\RoleDispatcherController;
 use App\Http\Controllers\ScheduleLessonController;
 use App\Http\Controllers\BulkAttendanceController;
 use App\Http\Controllers\VehicleTrackerController;
-use App\Models\expense;
+use App\Models\Expense;
 use Illuminate\Support\Facades\Artisan;
 use Nette\Schema\Expect;
 

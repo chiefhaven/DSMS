@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\expense;
+use App\Models\Expense;
 
 class ExpenseResourceController extends ExpenseController
 {
-    public function show(expense $expense)
+    public function show(Expense $expense)
     {
         return $this->showPage($expense);
     }
