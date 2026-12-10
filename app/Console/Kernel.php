@@ -41,6 +41,12 @@ class Kernel extends ConsoleKernel
         $schedule->job(new SyncMbiraSyncPositions)
             ->everyMinute()
             ->withoutOverlapping();
+
+        $schedule->command('queue:work database --stop-when-empty --max-time=50 --sleep=3 --tries=3')
+            ->everyMinute()
+            ->withoutOverlapping(2)
+            ->runInBackground()
+            ->description('Process queued database jobs');
     }
 
     /**

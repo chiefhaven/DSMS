@@ -163,6 +163,7 @@ class ExpensePaymentPermissionsTest extends TestCase
         $this->assertStringNotContainsString($code, $response->getContent());
         Http::assertSent(function ($request) use ($code) {
             return $request['recipient'] === '265991234567'
+                && $request->hasHeader('Authorization', 'Bearer test-token')
                 && str_contains($request['message'], $code);
         });
 
