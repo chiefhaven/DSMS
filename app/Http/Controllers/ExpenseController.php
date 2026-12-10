@@ -53,7 +53,6 @@ class ExpenseController extends Controller
         $this->middleware('permission:approve expenses')->only('approveList');
         $this->middleware('permission:download expense letters')->only('download');
         $this->middleware('permission:report expenses')->only('expensePaymentReport');
-        $this->middleware('permission:download expense payment receipts')->only('downloadExpensePaymentReceipt');
         $this->middleware('permission:report expense payments')->only('expensePaymentReportSummary');
         $this->setting = Setting::find(1);
     }/**
@@ -1106,9 +1105,9 @@ class ExpenseController extends Controller
 
                 // Reverse allowed for superAdmin
                 if (auth()->user()->can('manage system')) {
-                    $reverse = '<a href="javascript:void(0);" class="dropdown-item nav-main-link btn" onclick="reversePayment(' . $payment->id . ')">
+                    $reverse = '<button type="button" class="dropdown-item nav-main-link btn" data-action="reverse-payment" data-payment-id="' . e($payment->id) . '">
                                     <i class="fa fa-undo me-3"></i> Reverse
-                                </a>';
+                                </button>';
                 }
 
                 // Delete allowed for superAdmin if not approved
@@ -1139,9 +1138,21 @@ class ExpenseController extends Controller
 
     public function downloadExpensePaymentReceipt($id)
     {
+        $user = auth()->user();
+        $canDownloadAnyReceipt = $user->can('download expense payment receipts');
+
+        if (!$canDownloadAnyReceipt && !$user->student_id) {
+            abort(403);
+        }
+
         // Find the payment
         $payment = ExpensePayment::with(['student', 'expense', 'paymentUser.administrator'])
                         ->findOrFail($id);
+
+        abort_unless(
+            $canDownloadAnyReceipt || (string) $payment->student_id === (string) $user->student_id,
+            403
+        );
 
         // Prepare PDF with thermal printer paper size
         $pdf = Pdf::loadView('pdf_templates.paymentReceipt', [

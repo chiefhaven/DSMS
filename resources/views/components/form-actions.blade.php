@@ -6,7 +6,7 @@
     @elseif ($cancelUrl)
         <a href="{{ $cancelUrl }}" class="btn btn-alt-secondary rounded-pill px-4">Cancel</a>
     @else
-        <button type="button" class="btn btn-alt-secondary rounded-pill px-4" @if ($cancelClick) @click="{{ $cancelClick }}" @elseif ($modal) data-bs-dismiss="modal" @else onclick="this.closest('form').reset()" @endif>Cancel</button>
+        <button @if ($cancelClick) type="button" @click="{{ $cancelClick }}" @elseif ($modal) type="button" data-bs-dismiss="modal" @else type="reset" @endif class="btn btn-alt-secondary rounded-pill px-4">Cancel</button>
     @endif
     @if ($slot->isEmpty())
         <button type="submit" class="btn btn-primary rounded-pill px-4">Save</button>

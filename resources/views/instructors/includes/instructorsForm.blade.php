@@ -125,7 +125,7 @@
                     <div class="row g-3 mt-4">
                         <div class="col-md-4">
                             <div class="form-floating">
-                                <select class="form-select" id="hr_department_id" name="hr_department_id" onchange="filterDesignationOptions(true)">
+                                <select class="form-select" id="hr_department_id" name="hr_department_id">
                                     <option value="" {{ old('hr_department_id', optional($instructor)->hr_department_id) ? '' : 'selected' }}>No department</option>
                                     @foreach ($hrDepartments as $hrDepartment)
                                         <option value="{{ $hrDepartment->id }}" {{ old('hr_department_id', optional($instructor)->hr_department_id) == $hrDepartment->id ? 'selected' : '' }}>
@@ -153,7 +153,7 @@
                         </div>
                         <div class="col-md-4">
                             <div class="form-floating">
-                                <select class="form-select" id="salary_grade_id" name="salary_grade_id" onchange="setBasicSalaryFromGrade(this)">
+                                <select class="form-select" id="salary_grade_id" name="salary_grade_id">
                                     <option value="" {{ old('salary_grade_id', optional($instructor)->salary_grade_id) ? '' : 'selected' }}>No salary grade</option>
                                     @foreach ($salaryGrades ?? [] as $salaryGrade)
                                         <option value="{{ $salaryGrade->id }}" data-salary="{{ $salaryGrade->basic_salary }}"
@@ -201,33 +201,6 @@
                         </div>
                     </div>
                     <div class="form-text mt-2">Selecting a grade sets its basic salary as the starting amount. You can edit the basic salary.</div>
-                    <script>
-                        function filterDesignationOptions(clearInvalidSelection) {
-                            const departmentSelect = document.getElementById('hr_department_id');
-                            const designationSelect = document.getElementById('designation_id');
-                            const selectedOption = designationSelect.options[designationSelect.selectedIndex];
-
-                            if (clearInvalidSelection && selectedOption.value
-                                && selectedOption.dataset.department !== departmentSelect.value) {
-                                designationSelect.value = '';
-                            }
-
-                            Array.from(designationSelect.options).forEach((option) => {
-                                const matchesDepartment = option.dataset.department === departmentSelect.value;
-                                const keepCurrent = !clearInvalidSelection && option.dataset.current === 'true';
-                                option.hidden = Boolean(option.value) && !matchesDepartment && !keepCurrent;
-                            });
-                        }
-
-                        function setBasicSalaryFromGrade(select) {
-                            const salary = select.options[select.selectedIndex]?.dataset.salary;
-                            if (salary !== undefined) {
-                                document.getElementById('basic_salary').value = salary;
-                            }
-                        }
-
-                        filterDesignationOptions(false);
-                    </script>
                 @endif
 
                 @include('hrm.partials.bank-account-details', ['employee' => $instructor])
@@ -259,8 +232,7 @@
                     <div class="form-floating position-relative">
                         <input type="password" class="form-control @error('password') is-invalid @enderror" id="password" name="password" placeholder="Password">
                         <label for="password">Password</label>
-                        <button type="button" class="btn btn-sm btn-outline-secondary position-absolute end-0 top-50 translate-middle-y me-2"
-                                onclick="togglePasswordVisibility()">Show</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary position-absolute end-0 top-50 translate-middle-y me-2">Show</button>
                     </div>
                     @if ($instructor)
                         <div class="form-text">Leave blank to keep the current password.</div>
@@ -273,18 +245,85 @@
     </div>
 </div>
 
-<script>
-    function togglePasswordVisibility() {
-        const passwordInput = document.getElementById('password');
-        const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
-        passwordInput.setAttribute('type', type);
-    }
+<div id="instructor-form-vue-app" hidden aria-hidden="true"></div>
 
-    $(document).ready(function() {
-        $("#date_of_birth").datepicker({
-            format: "dd-mm-yyyy",
-            autoclose: true,
-            todayHighlight: true
-        });
+<script>
+    const instructorFormApp = Vue.createApp({
+        mounted() {
+            this.departmentSelect = document.getElementById('hr_department_id');
+            this.designationSelect = document.getElementById('designation_id');
+            this.salaryGradeSelect = document.getElementById('salary_grade_id');
+            this.basicSalaryInput = document.getElementById('basic_salary');
+            this.passwordInput = document.getElementById('password');
+            this.passwordButton = this.passwordInput?.parentElement.querySelector('button');
+
+            this.departmentSelect?.addEventListener('change', this.handleDepartmentChange);
+            this.salaryGradeSelect?.addEventListener('change', this.handleSalaryGradeChange);
+            this.passwordButton?.addEventListener('click', this.togglePasswordVisibility);
+
+            this.filterDesignationOptions(false);
+            this.initDatepicker();
+        },
+        beforeUnmount() {
+            this.departmentSelect?.removeEventListener('change', this.handleDepartmentChange);
+            this.salaryGradeSelect?.removeEventListener('change', this.handleSalaryGradeChange);
+            this.passwordButton?.removeEventListener('click', this.togglePasswordVisibility);
+            if (this.datepicker) {
+                this.datepicker.datepicker('destroy');
+            }
+        },
+        methods: {
+            filterDesignationOptions(clearInvalidSelection) {
+                if (!this.departmentSelect || !this.designationSelect) {
+                    return;
+                }
+
+                const selectedOption = this.designationSelect.options[this.designationSelect.selectedIndex];
+                if (clearInvalidSelection && selectedOption.value
+                    && selectedOption.dataset.department !== this.departmentSelect.value) {
+                    this.designationSelect.value = '';
+                }
+
+                Array.from(this.designationSelect.options).forEach((option) => {
+                    const matchesDepartment = option.dataset.department === this.departmentSelect.value;
+                    const keepCurrent = !clearInvalidSelection && option.dataset.current === 'true';
+                    option.hidden = Boolean(option.value) && !matchesDepartment && !keepCurrent;
+                });
+            },
+            handleDepartmentChange() {
+                this.filterDesignationOptions(true);
+            },
+            handleSalaryGradeChange() {
+                const salary = this.salaryGradeSelect.options[this.salaryGradeSelect.selectedIndex]?.dataset.salary;
+                if (salary !== undefined && this.basicSalaryInput) {
+                    this.basicSalaryInput.value = salary;
+                }
+            },
+            togglePasswordVisibility() {
+                if (!this.passwordInput) {
+                    return;
+                }
+
+                const type = this.passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+                this.passwordInput.setAttribute('type', type);
+            },
+            initDatepicker() {
+                const input = document.getElementById('date_of_birth');
+                if (!input) {
+                    throw new Error('Instructor birth date input was not found.');
+                }
+                if (!window.jQuery?.fn?.datepicker) {
+                    throw new Error('Bootstrap datepicker plugin is unavailable.');
+                }
+
+                this.datepicker = window.jQuery(input);
+                this.datepicker.datepicker({
+                    format: 'dd-mm-yyyy',
+                    autoclose: true,
+                    todayHighlight: true
+                });
+            }
+        }
     });
+    instructorFormApp.mount('#instructor-form-vue-app');
 </script>

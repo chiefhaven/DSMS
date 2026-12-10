@@ -231,6 +231,9 @@
         if (selectedStudentLabel && currentInput !== selectedStudentLabel) {
             selectedStudentLabel = '';
         }
+        };
+
+        const initializeStudentTypeahead = () => {
         $('#student').typeahead({
             minLength: 2,
             autoSelect: true,
@@ -379,7 +382,7 @@
         onMounted(() => {
         getExpenseTypes();
         fetchExistingStudents();
-        studentSearch();
+        initializeStudentTypeahead();
 
         $('#expense_group_name').datepicker({
             format: 'dd/mm/yyyy',

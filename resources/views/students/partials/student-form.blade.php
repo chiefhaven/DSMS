@@ -173,22 +173,47 @@
     </form>
 </div>
 
+<div id="student-form-vue-app" hidden aria-hidden="true"></div>
+
 @push('scripts')
     <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            if (typeof $ !== 'undefined' && $.fn.datepicker) {
-                $('#date_of_birth.js-datepicker').datepicker({
+        const studentFormApp = Vue.createApp({
+            mounted() {
+                this.form = document.getElementById('student-form');
+                this.submitHandler = this.handleSubmit.bind(this);
+                this.form?.addEventListener('submit', this.submitHandler);
+
+                this.datepickerInput = document.getElementById('date_of_birth');
+                if (!this.datepickerInput) {
+                    throw new Error('Student birth date input was not found.');
+                }
+                if (!window.jQuery?.fn?.datepicker) {
+                    throw new Error('Bootstrap datepicker plugin is unavailable.');
+                }
+
+                this.datepicker = window.jQuery(this.datepickerInput);
+                this.datepicker.datepicker({
                     format: 'yyyy-mm-dd',
                     autoclose: true,
                     todayHighlight: true
                 });
+            },
+            beforeUnmount() {
+                this.form?.removeEventListener('submit', this.submitHandler);
+                if (this.datepicker) {
+                    this.datepicker.datepicker('destroy');
+                }
+            },
+            methods: {
+                handleSubmit() {
+                    const button = this.form.querySelector('button[type="submit"]');
+                    if (button) {
+                        button.disabled = true;
+                        button.textContent = 'Saving...';
+                    }
+                }
             }
         });
-
-        document.getElementById('student-form').addEventListener('submit', function () {
-            const button = this.querySelector('button[type="submit"]');
-            button.disabled = true;
-            button.textContent = 'Saving...';
-        });
+        studentFormApp.mount('#student-form-vue-app');
     </script>
 @endpush

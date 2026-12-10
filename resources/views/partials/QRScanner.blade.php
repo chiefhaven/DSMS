@@ -22,9 +22,12 @@
     </div>
 </div>
 
+<div id="qr-scanner-app" hidden></div>
+
 <script>
-    // Wait for DOM and libraries to load
-    document.addEventListener('DOMContentLoaded', async () => {
+    Vue.createApp({
+        setup() {
+        const { onMounted, onUnmounted } = Vue;
         // Configuration
         const ALLOWED_DOMAIN = 'https://www.dsms.darondrivingschool.com';
         const videoElement = document.getElementById('webcam-preview');
@@ -33,35 +36,18 @@
         const resultMessage = document.getElementById('result');
         let isScanning = false;
         let scanHandled = false;
+        let isUnmounted = false;
         let codeReader;
-
-        // Verify ZXing loaded
-        if (!window.ZXing) {
-            await Swal.fire({
-                icon: 'error',
-                title: 'Scanner Error',
-                text: 'QR scanner to load. Please refresh the page.'
-            });
-            return;
-        }
-
-        // Initialize scanner
-        try {
-            codeReader = new ZXing.BrowserQRCodeReader();
-
-            // Start scanning automatically
-            startScanning();
-        } catch (error) {
-            console.error('Scanner init error:', error);
-            await showError('Failed to initialize scanner');
-        }
+        let rescanButton;
 
         async function startScanning() {
-            if (isScanning) return;
+            if (isScanning || isUnmounted) return;
                 isScanning = true;
 
             try {
                 await codeReader.decodeFromVideoDevice(null, videoElement, async (result, err) => {
+                    if (isUnmounted) return;
+
                     if (result) {
                         await handleScanResult(result.text);
                     }
@@ -73,6 +59,7 @@
                     }
                 });
             } catch (error) {
+                if (isUnmounted) return;
                 console.error('Scanner error:', error);
                 await showError('Failed to start camera');
                 stopScanning();
@@ -99,7 +86,7 @@
         }
 
         async function handleScanResult(scannedUrl) {
-            if (scanHandled) return;
+            if (scanHandled || isUnmounted) return;
             scanHandled = true;
             stopScanning();
 
@@ -122,12 +109,34 @@
                 return;
             }
 
+            const studentQrMatch = redirectPath.match(/^\/e8704ed2-d90e-41ca-9143-ceb2bb517cc7\/([^/?#]+)$/);
+            if (!studentQrMatch) {
+                await showError('This is not a student payment QR code');
+                scanHandled = false;
+                startScanning();
+                return;
+            }
+
             cameraFrame.classList.add('is-loading');
             loadingIndicator.hidden = false;
             resultMessage.textContent = 'Opening payment details...';
-            window.setTimeout(() => {
-                window.location.href = redirectPath;
-            }, 200);
+
+            try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+                const response = await axios.post('/scan-to-pay/authorize', {
+                    student_id: studentQrMatch[1]
+                }, {
+                    headers: { 'X-CSRF-TOKEN': csrfToken }
+                });
+                window.location.href = response.data.url;
+            } catch (error) {
+                cameraFrame.classList.remove('is-loading');
+                loadingIndicator.hidden = true;
+                resultMessage.textContent = 'Align QR code within the box';
+                await showError(error.response?.data?.message || 'Could not authorize this scan. Please try again.');
+                scanHandled = false;
+                startScanning();
+            }
         }
 
         function isValidPath(path) {
@@ -138,6 +147,7 @@
         }
 
         async function showError(message) {
+            if (isUnmounted) return;
             await Swal.fire({
                 icon: 'error',
                 title: 'Error',
@@ -146,8 +156,34 @@
             });
         }
 
-        // Restart scanning if needed
-        document.getElementById('rescan-btn')?.addEventListener('click', startScanning);
-    });
-    </script>
+        onMounted(async () => {
+            rescanButton = document.getElementById('rescan-btn');
+            rescanButton?.addEventListener('click', startScanning);
+
+            if (!window.ZXing) {
+                await Swal.fire({
+                    icon: 'error',
+                    title: 'Scanner Error',
+                    text: 'QR scanner to load. Please refresh the page.'
+                });
+                return;
+            }
+
+            try {
+                codeReader = new ZXing.BrowserQRCodeReader();
+                startScanning();
+            } catch (error) {
+                console.error('Scanner init error:', error);
+                await showError('Failed to initialize scanner');
+            }
+        });
+
+        onUnmounted(() => {
+            isUnmounted = true;
+            stopScanning();
+            rescanButton?.removeEventListener('click', startScanning);
+        });
+        }
+    }).mount('#qr-scanner-app');
+</script>
 

@@ -90,22 +90,6 @@
 </div>
   <!-- END Hero -->
 <script>
-    $('.delete-confirm').on('click', function (e) {
-        e.preventDefault();
-        var form = $(this).parents('form');
-        swal({
-            title: 'Delete class room',
-            text: 'Are you sure you want to delete classroom',
-            icon: 'warning',
-            buttons: ["Cancel", "Yes!"],
-        }).then(function(isConfirm){
-                if(isConfirm){
-                        form.submit();
-                }
-        });
-    });
-
-
     const classrooms = createApp({
       setup() {
         const showAddClassRoomModal = ref(false);

@@ -37,7 +37,7 @@
     <div class="block-content">
         <div class="row">
             <div class="col-lg-12 col-xl-12">
-                <form class="mb-5" action="{{ route('invoices.update', $invoice->id) }}" method="POST" enctype="multipart/form-data">
+                <form id="edit-invoice-app" class="mb-5" action="{{ route('invoices.update', $invoice->id) }}" method="POST" enctype="multipart/form-data">
                         @method('PUT')
                         @csrf
                         <input type="text" name="invoice_number" id="invoice_number" value="{{$invoice->invoice_number}}" hidden>
@@ -76,7 +76,7 @@
                                 <label class="px-4" for="paid_amount">Submitted payment amount</label>
                             </div>
                             <div class="col-4 form-floating mb-4">
-                                <select class="form-select" id="payment_method" name="payment_method" required>
+                                <select class="form-select" id="payment_method" name="payment_method" required ref="paymentMethod" @change="updatePaymentRequirements">
                                     @foreach($paymentMethods as $paymentMethod)
                                         <option value="{{ $paymentMethod->getKey() }}"
                                             {{ (string) old('payment_method', $correctionPayment->payment_method_id) === (string) $paymentMethod->getKey() ? 'selected' : '' }}>
@@ -102,13 +102,13 @@
                     @if($invoice->status === 'rejected' && $correctionPayment)
                         <div class="mb-4">
                             <label class="form-label" for="transaction_number">Transaction/reference number</label>
-                            <input class="form-control" type="text" id="transaction_number" name="transaction_number"
+                            <input class="form-control" type="text" id="transaction_number" name="transaction_number" ref="transactionNumber"
                                 value="{{ old('transaction_number', $correctionPayment->transaction_id) }}">
                             <div class="form-text">Required for non-cash payments.</div>
                         </div>
                         <div class="mb-4">
                             <label class="form-label" for="payment_proof">Replacement payment proof</label>
-                            <input class="form-control" type="file" id="payment_proof" name="payment_proof" accept="image/jpeg,image/png,image/webp">
+                            <input class="form-control" type="file" id="payment_proof" name="payment_proof" accept="image/jpeg,image/png,image/webp" ref="paymentProof">
                             <div class="form-text">Required for non-cash payments. JPG, PNG, or WebP; maximum 5 MB.</div>
                             @if($correctionPayment->payment_proof)
                                 <div class="mt-2">
@@ -117,21 +117,6 @@
                                 </div>
                             @endif
                         </div>
-                        <script>
-                            document.addEventListener('DOMContentLoaded', function () {
-                                const method = document.getElementById('payment_method');
-                                const transaction = document.getElementById('transaction_number');
-                                const proof = document.getElementById('payment_proof');
-                                const cashMethodId = @json((string) $cashPaymentMethodId);
-                                const updatePaymentRequirements = function () {
-                                    const nonCash = method.value !== cashMethodId;
-                                    transaction.required = nonCash;
-                                    proof.required = nonCash;
-                                };
-                                method.addEventListener('change', updatePaymentRequirements);
-                                updatePaymentRequirements();
-                            });
-                        </script>
                     @endif
                     <div class="col-4 form-floating mb-4">
                         <select class="form-select" id="classroom" name="classroom">
@@ -158,5 +143,36 @@
     </div>
   </div>
   <!-- END Hero -->
+
+<script>
+    createApp({
+        setup() {
+            const { onMounted, ref } = Vue;
+            const paymentMethod = ref(null);
+            const transactionNumber = ref(null);
+            const paymentProof = ref(null);
+            const cashMethodId = @json((string) $cashPaymentMethodId);
+
+            const updatePaymentRequirements = () => {
+                if (!paymentMethod.value || !transactionNumber.value || !paymentProof.value) {
+                    return;
+                }
+
+                const nonCash = paymentMethod.value.value !== cashMethodId;
+                transactionNumber.value.required = nonCash;
+                paymentProof.value.required = nonCash;
+            };
+
+            onMounted(updatePaymentRequirements);
+
+            return {
+                paymentMethod,
+                transactionNumber,
+                paymentProof,
+                updatePaymentRequirements,
+            };
+        }
+    }).mount('#edit-invoice-app');
+</script>
 
 @endsection

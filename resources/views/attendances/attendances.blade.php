@@ -20,16 +20,6 @@
     @endif
 
     <div class="content content-full" id="attendances">
-        @if ($errors->any())
-            <script>
-                Swal.fire({
-                    title: "{{ __('Success!') }}",
-                    text: "{{ session('toast_success') }}",
-                    icon: "success"
-                });
-            </script>
-        @endif
-
         @include('components.alert')
 
         {{-- Attendances Table --}}
@@ -209,7 +199,10 @@
         const attendances = createApp({
             setup() {
                 const loadingData = ref(false);
-                window.userIsInstructor = @json(auth()->user()->hasRole('instructor'));
+                const userIsInstructor = @json(auth()->user()->hasRole('instructor'));
+                const hasErrors = @json($errors->any());
+                const toastSuccess = @json(session('toast_success'));
+                const tableElement = document.getElementById('attendancesTable');
 
                 const showSkeleton = () => {
                     $('#attendancesSkeleton').removeClass('d-none');
@@ -308,7 +301,7 @@
                                 data: 'instructor',
                                 className: 'text-wrap',
                                 name: 'instructor',
-                                visible: !window.userIsInstructor
+                                visible: !userIsInstructor
                             },
                             {
                                 data: 'anomaly',
@@ -339,22 +332,44 @@
                     }
                 };
 
-                onMounted(() => getAttendances());
+                const handleDeleteConfirmation = (event) => {
+                    const trigger = event.target instanceof Element
+                        ? event.target.closest('button[data-confirm]')
+                        : null;
+                    if (!trigger || !tableElement?.contains(trigger)) return;
+
+                    if (!window.confirm(trigger.dataset.confirm)) {
+                        event.preventDefault();
+                    }
+                };
+
+                onMounted(() => {
+                    if (!tableElement) {
+                        throw new Error('Attendances table was not found.');
+                    }
+                    tableElement.addEventListener('click', handleDeleteConfirmation);
+                    getAttendances();
+                    if (hasErrors) {
+                        Swal.fire({
+                            title: @json(__('Success!')),
+                            text: toastSuccess,
+                            icon: 'success'
+                        });
+                    }
+                });
+
+                onUnmounted(() => {
+                    tableElement?.removeEventListener('click', handleDeleteConfirmation);
+                    if ($.fn.DataTable.isDataTable('#attendancesTable')) {
+                        $('#attendancesTable').DataTable().destroy();
+                    }
+                });
 
                 return { loadingData, deleteAttendance, reloadTable };
             },
         });
 
-        window.attendanceApp = attendances.mount('#attendances');
-
-        window.openEditAttendance = el => {
-            const attendance = JSON.parse(el.dataset.attendance);
-            window.attendanceApp.openEditModal?.(attendance);
-        };
-
-        window.openDeleteAttendance = attendance => {
-            window.attendanceApp.deleteAttendance(attendance);
-        };
+        attendances.mount('#attendances');
     </script>
 
     <style>

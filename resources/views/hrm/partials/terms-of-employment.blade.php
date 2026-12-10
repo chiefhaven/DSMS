@@ -219,150 +219,155 @@ HTML);
         }
     </style>
 
+    <div id="terms-of-employment-vue-app-{{ $termsFieldId }}" class="d-none"></div>
+
     @push('scripts')
         <script>
-            (function () {
+            Vue.createApp({
+                setup() {
+                    const { onMounted, onUnmounted } = Vue;
+                    const termsEditors = {};
+                    let syncForms = [];
+                    let dateInputs = [];
 
-                const termsEditors = {};
+                    const isQuillEmpty = (quill) => {
+                        const text = quill.getText().replace(/\s+/g, '').trim();
+                        return text.length === 0;
+                    };
 
-                function isQuillEmpty(quill) {
-                    const text = quill.getText().replace(/\s+/g, '').trim();
-                    return text.length === 0;
-                }
-
-                function initTermsEditors(root = document) {
-
-                    if (typeof Quill === 'undefined') {
-                        return;
-                    }
-
-                    root.querySelectorAll('.js-rich-terms-editor').forEach(function (editorEl) {
-
-                        if (editorEl.dataset.quillInitialized === 'true') {
-                            return;
-                        }
-
-                        const input = document.getElementById(editorEl.dataset.input || '');
-
-                        if (!input) {
-                            return;
-                        }
-
-                        const quill = new Quill(editorEl, {
-                            theme: 'snow',
-                            placeholder: 'Enter the terms and conditions of employment...',
-                            modules: {
-                                toolbar: false
+                    const syncTermsEditors = (event) => {
+                        const form = event.currentTarget;
+                        form.querySelectorAll('.js-rich-terms-editor').forEach((editorEl) => {
+                            const hidden = document.getElementById(editorEl.dataset.input || '');
+                            const editor = termsEditors[editorEl.dataset.input];
+                            if (hidden && editor) {
+                                hidden.value = isQuillEmpty(editor) ? '' : editor.root.innerHTML;
                             }
                         });
+                    };
 
-                        quill.on('text-change', function () {
-                            input.value = isQuillEmpty(quill) ? '' : quill.root.innerHTML;
-                        });
+                    const initTermsEditors = () => {
+                        const editors = document.querySelectorAll('.js-rich-terms-editor');
+                        if (editors.length && typeof Quill === 'undefined') {
+                            throw new Error('Quill editor is unavailable.');
+                        }
 
-                        input.value = isQuillEmpty(quill) ? '' : quill.root.innerHTML;
+                        editors.forEach((editorEl) => {
+                            if (editorEl.dataset.quillInitialized === 'true') {
+                                return;
+                            }
 
-                        editorEl.dataset.quillInitialized = 'true';
-                        termsEditors[editorEl.dataset.input] = quill;
+                            const input = document.getElementById(editorEl.dataset.input || '');
+                            if (!input) {
+                                throw new Error(`Terms editor input "${editorEl.dataset.input}" was not found.`);
+                            }
 
-                        const form = editorEl.closest('form');
-
-                        if (form && form.dataset.termsEditorSyncBound !== 'true') {
-
-                            form.addEventListener('submit', function () {
-
-                                form.querySelectorAll('.js-rich-terms-editor').forEach(function (el) {
-
-                                    const hidden = document.getElementById(el.dataset.input || '');
-                                    const editor = termsEditors[el.dataset.input];
-
-                                    if (hidden && editor) {
-                                        hidden.value = isQuillEmpty(editor) ? '' : editor.root.innerHTML;
-                                    }
-
-                                });
-
+                            const quill = new Quill(editorEl, {
+                                theme: 'snow',
+                                placeholder: 'Enter the terms and conditions of employment...',
+                                modules: { toolbar: false }
                             });
 
-                            form.dataset.termsEditorSyncBound = 'true';
-                        }
+                            quill.on('text-change', () => {
+                                input.value = isQuillEmpty(quill) ? '' : quill.root.innerHTML;
+                            });
 
-                    });
-                }
+                            input.value = isQuillEmpty(quill) ? '' : quill.root.innerHTML;
+                            editorEl.dataset.quillInitialized = 'true';
+                            termsEditors[editorEl.dataset.input] = quill;
 
-                document.addEventListener('click', function (event) {
-
-                    const button = event.target.closest('.js-load-terms-template');
-
-                    if (!button) {
-                        return;
-                    }
-
-                    const targetId = button.dataset.target || '';
-                    const template = document.getElementById(button.dataset.templateId || '');
-
-                    if (!template) {
-                        return;
-                    }
-
-                    const editor = termsEditors[targetId];
-
-                    if (editor) {
-
-                        const hasContent = !isQuillEmpty(editor);
-
-                        if (hasContent && !window.confirm('Replace the current terms with the selected template?')) {
-                            return;
-                        }
-
-                        editor.setText('');
-                        editor.clipboard.dangerouslyPasteHTML(template.innerHTML);
-
-                        const input = document.getElementById(targetId);
-
-                        if (input) {
-                            input.value = editor.root.innerHTML;
-                        }
-
-                        return;
-                    }
-
-                    const textarea = document.getElementById(targetId);
-
-                    if (textarea) {
-
-                        const hasContent = textarea.value.trim().length > 0;
-
-                        if (hasContent && !window.confirm('Replace the current terms with the selected template?')) {
-                            return;
-                        }
-
-                        textarea.value = template.innerHTML;
-                    }
-
-                });
-
-                function initDatePickers(root = document) {
-                    if (window.jQuery && $.fn.datepicker) {
-                        $(root).find('.js-datepicker').each(function () {
-                            if (!$(this).data('datepicker')) {
-                                $(this).datepicker({ format: 'yyyy-mm-dd', autoclose: true, todayHighlight: true });
+                            const form = editorEl.closest('form');
+                            if (form && form.dataset.termsEditorSyncBound !== 'true') {
+                                form.addEventListener('submit', syncTermsEditors);
+                                form.dataset.termsEditorSyncBound = 'true';
+                                syncForms.push(form);
                             }
                         });
-                    }
-                }
+                    };
 
-                if (document.readyState === 'loading') {
-                    document.addEventListener('DOMContentLoaded', function () {
+                    const handleTemplateClick = (event) => {
+                        const button = event.target.closest('.js-load-terms-template');
+                        if (!button) {
+                            return;
+                        }
+
+                        const targetId = button.dataset.target || '';
+                        const template = document.getElementById(button.dataset.templateId || '');
+                        if (!template) {
+                            return;
+                        }
+
+                        const editor = termsEditors[targetId];
+                        if (editor) {
+                            const hasContent = !isQuillEmpty(editor);
+                            if (hasContent && !window.confirm('Replace the current terms with the selected template?')) {
+                                return;
+                            }
+                            editor.setText('');
+                            editor.clipboard.dangerouslyPasteHTML(template.innerHTML);
+                            const input = document.getElementById(targetId);
+                            if (input) {
+                                input.value = editor.root.innerHTML;
+                            }
+                            return;
+                        }
+
+                        const textarea = document.getElementById(targetId);
+                        if (textarea) {
+                            const hasContent = textarea.value.trim().length > 0;
+                            if (hasContent && !window.confirm('Replace the current terms with the selected template?')) {
+                                return;
+                            }
+                            textarea.value = template.innerHTML;
+                        }
+                    };
+
+                    const initDatePickers = () => {
+                        const jQuery = window.jQuery;
+                        dateInputs = Array.from(document.querySelectorAll('.js-datepicker'));
+                        if (dateInputs.length && !jQuery?.fn?.datepicker) {
+                            throw new Error('Bootstrap datepicker plugin is unavailable.');
+                        }
+
+                        dateInputs.forEach((input) => {
+                            const element = jQuery(input);
+                            if (!element.data('datepicker')) {
+                                element.datepicker({
+                                    format: 'yyyy-mm-dd',
+                                    autoclose: true,
+                                    todayHighlight: true
+                                });
+                            }
+                        });
+                    };
+
+                    onMounted(() => {
                         initTermsEditors();
                         initDatePickers();
+                        document.addEventListener('click', handleTemplateClick);
                     });
-                } else {
-                    initTermsEditors();
-                    initDatePickers();
-                }
 
-            })();
+                    onUnmounted(() => {
+                        document.removeEventListener('click', handleTemplateClick);
+                        syncForms.forEach((form) => {
+                            form.removeEventListener('submit', syncTermsEditors);
+                            delete form.dataset.termsEditorSyncBound;
+                        });
+                        const jQuery = window.jQuery;
+                        if (dateInputs.length && !jQuery?.fn?.datepicker) {
+                            throw new Error('Bootstrap datepicker plugin is unavailable.');
+                        }
+                        dateInputs.forEach((input) => {
+                            const element = jQuery(input);
+                            if (element.data('datepicker')) {
+                                element.datepicker('remove');
+                            }
+                        });
+                    });
+
+                    return () => null;
+                },
+            }).mount('#terms-of-employment-vue-app-{{ $termsFieldId }}');
         </script>
     @endpush
 

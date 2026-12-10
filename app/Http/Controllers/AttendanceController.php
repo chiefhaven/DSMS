@@ -107,7 +107,7 @@ class AttendanceController extends Controller
                     && (!$a->bulk_attendance_id || Auth::user()->can('view all students'))) {
                     $buttons .= '<form method="POST" action="' . e(route('attendances.destroy', $a->id)) . '">'
                         . csrf_field() . method_field('DELETE')
-                        . '<button class="dropdown-item text-danger" type="submit" onclick="return confirm(\'Are you sure?\')">Delete</button></form>';
+                        . '<button class="dropdown-item text-danger" type="submit" data-confirm="Are you sure?">Delete</button></form>';
                 }
                 if ($buttons === '') {
                     return '';

@@ -166,25 +166,43 @@
 @endsection
 
 @push('scripts')
+    <div id="fleet-evidence-vue-app" class="d-none"></div>
     <script>
-        const fleetEvidenceModal = document.getElementById('fleet-evidence-modal');
+        Vue.createApp({
+            setup() {
+                const { onMounted, onUnmounted } = Vue;
+                let fleetEvidenceModal = null;
 
-        fleetEvidenceModal.addEventListener('show.bs.modal', (event) => {
-            const trigger = event.relatedTarget;
-            if (!trigger) {
-                return;
-            }
+                const handleShow = (event) => {
+                    const trigger = event.relatedTarget;
+                    if (!trigger) {
+                        return;
+                    }
 
-            const image = fleetEvidenceModal.querySelector('[data-fleet-evidence-image]');
-            const title = fleetEvidenceModal.querySelector('#fleet-evidence-modal-title');
+                    const image = fleetEvidenceModal.querySelector('[data-fleet-evidence-image]');
+                    const title = fleetEvidenceModal.querySelector('#fleet-evidence-modal-title');
+                    image.src = trigger.dataset.fleetEvidenceUrl;
+                    image.alt = trigger.dataset.fleetEvidenceTitle;
+                    title.textContent = trigger.dataset.fleetEvidenceTitle;
+                };
 
-            image.src = trigger.dataset.fleetEvidenceUrl;
-            image.alt = trigger.dataset.fleetEvidenceTitle;
-            title.textContent = trigger.dataset.fleetEvidenceTitle;
-        });
+                const handleHidden = () => {
+                    fleetEvidenceModal.querySelector('[data-fleet-evidence-image]').removeAttribute('src');
+                };
 
-        fleetEvidenceModal.addEventListener('hidden.bs.modal', () => {
-            fleetEvidenceModal.querySelector('[data-fleet-evidence-image]').removeAttribute('src');
-        });
+                onMounted(() => {
+                    fleetEvidenceModal = document.getElementById('fleet-evidence-modal');
+                    fleetEvidenceModal?.addEventListener('show.bs.modal', handleShow);
+                    fleetEvidenceModal?.addEventListener('hidden.bs.modal', handleHidden);
+                });
+
+                onUnmounted(() => {
+                    fleetEvidenceModal?.removeEventListener('show.bs.modal', handleShow);
+                    fleetEvidenceModal?.removeEventListener('hidden.bs.modal', handleHidden);
+                });
+
+                return () => null;
+            },
+        }).mount('#fleet-evidence-vue-app');
     </script>
 @endpush

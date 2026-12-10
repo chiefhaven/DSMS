@@ -80,56 +80,77 @@
                 </div>
             </div>
         @endcan
+        <div id="ticket-response-rating-vue-app"></div>
     </div>
 @endsection
 
 @section('js_after')
     <script>
-        document.querySelectorAll('.js-ticket-response-rating').forEach(function (form) {
-            form.addEventListener('change', async function (event) {
-                const ratingInput = event.target.closest('input[name="rating"]');
-                if (!ratingInput) {
-                    return;
-                }
+        Vue.createApp({
+            setup() {
+                const { onMounted, onUnmounted } = Vue;
+                const forms = [];
+                const handlers = [];
 
-                const fieldset = form.querySelector('fieldset');
-                const status = form.querySelector('[data-rating-status]');
-                const previousRating = form.dataset.savedRating;
-                const updateStarDisplay = function (rating) {
-                    form.querySelectorAll('.ticket-response-rating-star').forEach(function (star, index) {
-                        star.classList.toggle('is-selected', index < Number(rating));
+                onMounted(() => {
+                    document.querySelectorAll('.js-ticket-response-rating').forEach(function (form) {
+                        const handler = async function (event) {
+                            const ratingInput = event.target.closest('input[name="rating"]');
+                            if (!ratingInput) {
+                                return;
+                            }
+
+                            const fieldset = form.querySelector('fieldset');
+                            const status = form.querySelector('[data-rating-status]');
+                            const previousRating = form.dataset.savedRating;
+                            const updateStarDisplay = function (rating) {
+                                form.querySelectorAll('.ticket-response-rating-star').forEach(function (star, index) {
+                                    star.classList.toggle('is-selected', index < Number(rating));
+                                });
+                            };
+
+                            updateStarDisplay(ratingInput.value);
+                            fieldset.disabled = true;
+                            status.textContent = 'Saving rating...';
+
+                            try {
+                                const response = await axios.post(form.action, {
+                                    rating: ratingInput.value
+                                }, {
+                                    headers: {
+                                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                                        'Accept': 'application/json'
+                                    }
+                                });
+
+                                form.dataset.savedRating = String(response.data.rating);
+                                status.textContent = 'Your rating: ' + response.data.rating + '/5';
+                            } catch (error) {
+                                const inputs = form.querySelectorAll('input[name="rating"]');
+                                inputs.forEach(function (input) {
+                                    input.checked = input.value === previousRating;
+                                });
+                                updateStarDisplay(previousRating);
+
+                                status.textContent = error.response?.data?.message
+                                    || 'Could not save your rating. Please try again.';
+                            } finally {
+                                fieldset.disabled = false;
+                            }
+                        };
+
+                        form.addEventListener('change', handler);
+                        forms.push(form);
+                        handlers.push(handler);
                     });
-                };
+                });
 
-                updateStarDisplay(ratingInput.value);
-                fieldset.disabled = true;
-                status.textContent = 'Saving rating...';
-
-                try {
-                    const response = await axios.post(form.action, {
-                        rating: ratingInput.value
-                    }, {
-                        headers: {
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                            'Accept': 'application/json'
-                        }
+                onUnmounted(() => {
+                    forms.forEach((form, index) => {
+                        form.removeEventListener('change', handlers[index]);
                     });
-
-                    form.dataset.savedRating = String(response.data.rating);
-                    status.textContent = 'Your rating: ' + response.data.rating + '/5';
-                } catch (error) {
-                    const inputs = form.querySelectorAll('input[name="rating"]');
-                    inputs.forEach(function (input) {
-                        input.checked = input.value === previousRating;
-                    });
-                    updateStarDisplay(previousRating);
-
-                    status.textContent = error.response?.data?.message
-                        || 'Could not save your rating. Please try again.';
-                } finally {
-                    fieldset.disabled = false;
-                }
-            });
-        });
+                });
+            }
+        }).mount('#ticket-response-rating-vue-app');
     </script>
 @endsection

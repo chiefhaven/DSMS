@@ -100,17 +100,42 @@
   <link href="https://cdn.jsdelivr.net/npm/@ttskch/select2-bootstrap4-theme@1.5.2/dist/select2-bootstrap4.min.css" rel="stylesheet" />
 
   <script>
-    dayjs.extend(dayjs_plugin_relativeTime);
-    dayjs.extend(window.dayjs_plugin_customParseFormat);
-  </script>
-
-
-  <script>
     window.Laravel = {!! json_encode(['csrfToken' => csrf_token()]) !!};
   </script>
 </head>
 
 <body>
+  <div id="backend-vue-bootstrap" class="d-none"></div>
+  <script>
+    Vue.createApp({
+      setup() {
+        const { onMounted, onUnmounted } = Vue;
+        const handleImageError = (event) => {
+          const image = event.target;
+          if (!(image instanceof HTMLImageElement)) return;
+
+          const fallbackSrc = image.dataset.fallbackSrc;
+          if (!fallbackSrc || image.dataset.fallbackApplied === 'true'
+            || image.src === new URL(fallbackSrc, document.baseURI).href) {
+            return;
+          }
+
+          image.dataset.fallbackApplied = 'true';
+          image.src = fallbackSrc;
+        };
+
+        onMounted(() => {
+          dayjs.extend(dayjs_plugin_relativeTime);
+          dayjs.extend(window.dayjs_plugin_customParseFormat);
+          document.addEventListener('error', handleImageError, true);
+        });
+
+        onUnmounted(() => document.removeEventListener('error', handleImageError, true));
+
+        return () => null;
+      }
+    }).mount('#backend-vue-bootstrap');
+  </script>
    <div id="page-container" class="sidebar-o enable-page-overlay sidebar-dark side-scroll page-header-fixed main-content-narrow">
     <nav id="sidebar" aria-label="Main Navigation">
       <!-- Side Header -->
@@ -220,10 +245,9 @@
 
                   <form method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <x-dropdown-link :href="route('logout')" class="dropdown-item"
-                      onclick="event.preventDefault(); this.closest('form').submit();">
+                    <button type="submit" class="dropdown-item">
                       <i class="far fa-fw fa-arrow-alt-circle-left me-1"></i>{{ __('Log Out') }}
-                    </x-dropdown-link>
+                    </button>
                   </form>
                 </div>
               </div>

@@ -16,7 +16,6 @@
         "vue-loader": "^17.0.1"
     },
     "dependencies": {
-        "alpinejs": "^3.14.1",
         "flag-icons": "github:lipis/flag-icon-css",
         "lodash": "^4.17.21",
         "vee-validate": "^4.13.2",

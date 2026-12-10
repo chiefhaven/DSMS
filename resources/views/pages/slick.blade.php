@@ -14,7 +14,26 @@
 
   <!-- Page JS Helpers (Slick Slider Plugin) -->
   <script>
-    Dashmix.helpersOnLoad('jq-slick');
+    Vue.createApp({
+      setup() {
+        const { onMounted, onUnmounted } = Vue;
+
+        onMounted(() => {
+          Dashmix.helpersOnLoad('jq-slick');
+        });
+
+        onUnmounted(() => {
+          const jQuery = window.jQuery;
+          if (!jQuery?.fn?.slick) {
+            throw new Error('Slick plugin is unavailable.');
+          }
+
+          jQuery('.js-slider.slick-initialized').slick('unslick');
+        });
+
+        return () => null;
+      },
+    }).mount('#slick-demo-vue-app');
   </script>
 @endsection
 
@@ -78,6 +97,7 @@
         <!-- END Dots -->
       </div>
     </div>
+    <div id="slick-demo-vue-app" class="d-none"></div>
   </div>
   <!-- END Page Content -->
 @endsection

@@ -52,7 +52,7 @@
 
 @section('js_after')
     <script>
-        (() => {
+        {
             const { createApp, ref, onMounted } = Vue;
             createApp({
             setup() {
@@ -296,7 +296,34 @@
                 };
                 @endcan
 
+                const activateInitialTab = () => {
+                    const hash = window.location.hash;
+                    const salaryGradesTab = document.getElementById('salary-grades-tab');
+                    const payeSettingsTab = document.getElementById('paye-settings-tab');
+                    const pensionSettingsTab = document.getElementById('pension-settings-tab');
+                    if (hash === '#paye-settings-tab' && payeSettingsTab) {
+                        bootstrap.Tab.getOrCreateInstance(payeSettingsTab).show();
+                        return;
+                    }
+                    if (hash === '#pension-settings-tab' && pensionSettingsTab) {
+                        bootstrap.Tab.getOrCreateInstance(pensionSettingsTab).show();
+                        return;
+                    }
+                    if (hash === '#salary-grades-tab' && salaryGradesTab) {
+                        bootstrap.Tab.getOrCreateInstance(salaryGradesTab).show();
+                        return;
+                    }
+                    if (salaryGradesTab) {
+                        bootstrap.Tab.getOrCreateInstance(salaryGradesTab).show();
+                    } else if (payeSettingsTab) {
+                        bootstrap.Tab.getOrCreateInstance(payeSettingsTab).show();
+                    } else if (pensionSettingsTab) {
+                        bootstrap.Tab.getOrCreateInstance(pensionSettingsTab).show();
+                    }
+                };
+
                 onMounted(() => {
+                    activateInitialTab();
                     @can('view salary grades')
                         loadSalaryGrades();
                     @endcan
@@ -324,32 +351,6 @@
                 };
             }
         }).mount('#hrm-settings');
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const hash = window.location.hash;
-            const salaryGradesTab = document.getElementById('salary-grades-tab');
-            const payeSettingsTab = document.getElementById('paye-settings-tab');
-            const pensionSettingsTab = document.getElementById('pension-settings-tab');
-            if (hash === '#paye-settings-tab' && payeSettingsTab) {
-                bootstrap.Tab.getOrCreateInstance(payeSettingsTab).show();
-                return;
-            }
-            if (hash === '#pension-settings-tab' && pensionSettingsTab) {
-                bootstrap.Tab.getOrCreateInstance(pensionSettingsTab).show();
-                return;
-            }
-            if (hash === '#salary-grades-tab' && salaryGradesTab) {
-                bootstrap.Tab.getOrCreateInstance(salaryGradesTab).show();
-                return;
-            }
-            if (salaryGradesTab) {
-                bootstrap.Tab.getOrCreateInstance(salaryGradesTab).show();
-            } else if (payeSettingsTab) {
-                bootstrap.Tab.getOrCreateInstance(payeSettingsTab).show();
-            } else if (pensionSettingsTab) {
-                bootstrap.Tab.getOrCreateInstance(pensionSettingsTab).show();
-            }
-        });
-        })();
+        }
     </script>
 @endsection

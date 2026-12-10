@@ -102,17 +102,18 @@ class ExpenseTypeController extends Controller
                 $delete = $view = $edit = '';
 
                 if (auth()->user()->can('edit expense types')) {
-                    $edit = '<a class="dropdown-item nav-main-link btn"
-                                data-expense-type=\'' . htmlspecialchars(json_encode($expenseType), ENT_QUOTES, 'UTF-8') . '\'
-                                onclick="openEditExpenseType(this)">
+                    $edit = '<button type="button" class="dropdown-item nav-main-link btn"
+                                data-action="edit-expense-type"
+                                data-expense-type=\'' . htmlspecialchars(json_encode($expenseType), ENT_QUOTES, 'UTF-8') . '\'>
                                 <i class="fa fa-pencil me-3"></i> Edit
-                            </a>';
+                            </button>';
                 }
                 if (auth()->user()->can('delete expense types')) {
-                    $delete = '<a href="#" class="dropdown-item nav-main-link btn"
-                                onclick="openDeleteExpenseType(' . htmlspecialchars(json_encode(['id' => $expenseType->id]), ENT_QUOTES, 'UTF-8') . ')">
+                    $delete = '<button type="button" class="dropdown-item nav-main-link btn"
+                                data-action="delete-expense-type"
+                                data-expense-type=\'' . htmlspecialchars(json_encode(['id' => $expenseType->id]), ENT_QUOTES, 'UTF-8') . '\'>
                                 <i class="fa fa-trash me-3"></i> Delete
-                            </a>';
+                            </button>';
                 }
 
                 return '

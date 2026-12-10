@@ -53,7 +53,6 @@
                           id="student_id"
                           v-model="student"
                           class="form-control"
-                          @input="searchStudent"
                           required
                         />
                       </div>
@@ -368,31 +367,41 @@
 
         let selectedStudentLabel = '';
 
-        const searchStudent = () => {
-          const currentInput = ($('#student_id').val() || '').trim();
-          if (studentId.value && currentInput !== selectedStudentLabel) {
-            studentId.value = '';
+        const initializeStudentTypeahead = () => {
+          const input = document.getElementById('student_id');
+          if (!input) {
+            throw new Error('Student search input was not found.');
           }
-          if (selectedStudentLabel && currentInput !== selectedStudentLabel) {
-            selectedStudentLabel = '';
-          }
-          studentsData.value = [];
+
           $('#student_id').typeahead({
             minLength: 2,
             autoSelect: false,
             highlight: true,
             source: (query, process) => {
-              if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
-                return process([]);
+              const currentInput = input.value.trim();
+              if (studentId.value && currentInput !== selectedStudentLabel) {
+                studentId.value = '';
               }
-              return $.get('/attendance-student-search', { search: query }).done((data) => {
-                studentsData.value = data;
-                return process(data.map(student => student.text));
-              }).fail(() => {
-                studentsData.value = [];
-                notification('Unable to search students. Please try again.', 'error');
+              if (selectedStudentLabel && currentInput !== selectedStudentLabel) {
+                selectedStudentLabel = '';
+              }
+              studentsData.value = [];
+
+              if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
                 process([]);
-              });
+                return;
+              }
+
+              axios.get('/attendance-student-search', { params: { search: query } })
+                .then(({ data }) => {
+                  studentsData.value = data;
+                  process(data.map(student => student.text));
+                })
+                .catch(() => {
+                  studentsData.value = [];
+                  notification('Unable to search students. Please try again.', 'error');
+                  process([]);
+                });
             },
             updater: (selectedName) => {
               const selectedStudent = studentsData.value.find(s => s.text === selectedName);
@@ -762,6 +771,7 @@
 
         // Lifecycle hooks
         onMounted(() => {
+          initializeStudentTypeahead();
           calendarInitialization();
           fetchSchedules();
         });
@@ -783,7 +793,6 @@
           eventItems,
           selectedSchedule,
           isSubmitting,
-          searchStudent,
           submitForm,
           formatDate,
           handleDateClick,

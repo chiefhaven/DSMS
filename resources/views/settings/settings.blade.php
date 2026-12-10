@@ -129,56 +129,71 @@
   </div>
   <!-- END Hero -->
 
-<script type="text/javascript">
+<script>
+    createApp({
+        setup() {
+            const { onMounted, onUnmounted } = Vue;
+            let form;
+            let button;
 
-    $.ajaxSetup({
-        headers: {
-            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+            const updateInvoiceSettings = (event) => {
+                event.preventDefault();
+
+                const payload = {
+                    terms: form.querySelector('#terms').value,
+                    header: form.querySelector('#header').value,
+                    footer: form.querySelector('#footer').value,
+                    year: form.querySelector('#year').value,
+                    prefix: form.querySelector('#prefix').value,
+                    due: form.querySelector('#due').value,
+                    invoice_logo: document.getElementById('logo')?.value ?? '',
+                };
+
+                fetch(@json(route('invoice-settings.update')), {
+                    method: 'PUT',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                    },
+                    body: JSON.stringify(payload),
+                }).then((response) => {
+                    if (response.ok) {
+                        window.location.reload();
+                        return;
+                    }
+
+                    return response.json().then((data) => {
+                        const errors = data.errors || data.error || {};
+                        const messages = Array.isArray(errors) ? errors : Object.values(errors).flat();
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Unable to save invoice settings',
+                            text: messages.length ? messages.join(' ') : 'Please try again.',
+                        });
+                    });
+                }).catch((error) => {
+                    console.error('Invoice settings update failed:', error);
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Unable to save invoice settings',
+                        text: 'Please try again.',
+                    });
+                });
+            };
+
+            onMounted(() => {
+                form = document.getElementById('invoiceSettings');
+                button = form?.querySelector('#invoicesettings-update');
+                button?.addEventListener('click', updateInvoiceSettings);
+            });
+
+            onUnmounted(() => {
+                button?.removeEventListener('click', updateInvoiceSettings);
+            });
         }
-    });
-
-    $("#invoicesettings-update").click(function(e){
-
-        e.preventDefault();
-
-       var terms = $('#terms').val();
-       var header = $('#header').val();
-       var footer = $('#footer').val();
-       var year = $('#year').val();
-       var prefix = $('#prefix').val();
-       var due = $('#due').val();
-       var logo = $('#logo').val();
-
-        $.ajax({
-           type:'PUT',
-           url:"{{ route('invoice-settings.update') }}",
-           data:{
-            terms:terms,
-            header:header,
-            footer:footer,
-            year:year,
-            prefix:prefix,
-            due:due,
-            invoice_logo:logo},
-           success:function(response){
-                if(response){
-                    location.reload();
-                }else{
-                    printErrorMsg(data.error);
-                }
-           }
-        });
-
-    });
-
-    function printErrorMsg (msg) {
-        $(".print-error-msg").find("ul").html('');
-        $(".print-error-msg").css('display','block');
-        $.each( msg, function( key, value ) {
-            $(".print-error-msg").find("ul").append('<li>'+value+'</li>');
-        });
-    }
-
+    }).mount('#invoiceSettings');
 </script>
 
 @endsection

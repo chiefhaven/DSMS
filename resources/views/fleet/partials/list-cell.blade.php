@@ -2,7 +2,7 @@
     <div class="d-flex align-items-center gap-3">
         <img src="{{ asset('media/fleet/' . ($car->fleet_image ?: 'driving-school-car-default.png')) }}"
              loading="lazy" alt="" class="fleet-image rounded bg-body-light"
-             onerror="this.onerror=null; this.src='{{ asset('media/fleet/driving-school-car-default.png') }}'">
+             data-fallback-src="{{ asset('media/fleet/driving-school-car-default.png') }}">
         <div>
             <a href="{{ route('fleet.show', $car->id) }}">{{ $car->car_brand_model }}</a>
             @if ($car->car_description)

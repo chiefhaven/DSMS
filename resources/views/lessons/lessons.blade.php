@@ -78,21 +78,6 @@
 </div>
   <!-- END Hero -->
 <script>
-    $('.delete-confirm').on('click', function (e) {
-        e.preventDefault();
-        var form = $(this).parents('form');
-        swal({
-            title: 'Delete lesson',
-            text: 'Are you sure you want to delete lesson',
-            icon: 'warning',
-            buttons: ["Cancel", "Yes!"],
-        }).then(function(isConfirm){
-                if(isConfirm){
-                        form.submit();
-                }
-        });
-    });
-
     const lessons = createApp({
       setup() {
         const quill = ref(null);
@@ -174,6 +159,13 @@
 
         onMounted(() => {
             fetchLessons();
+        });
+
+        onUnmounted(() => {
+            if (quill.value) {
+                quill.value.off('text-change');
+                quill.value = null;
+            }
         });
 
 

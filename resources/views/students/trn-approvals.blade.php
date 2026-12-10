@@ -71,7 +71,7 @@
                                                 <i class="fa fa-check me-1" aria-hidden="true"></i>Approve
                                             </button>
                                         </form>
-                                        <form method="POST" action="{{ route('students.trn-approvals.reject', ['approval' => $approval->id]) }}" onsubmit="return confirm('Reject this TRN change?');">
+                                        <form method="POST" action="{{ route('students.trn-approvals.reject', ['approval' => $approval->id]) }}" data-confirm="Reject this TRN change?">
                                             @csrf
                                             <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
                                                 <i class="fa fa-times me-1" aria-hidden="true"></i>Reject
@@ -93,4 +93,32 @@
             @endif
         </div>
     </div>
+    <div id="trn-approvals-vue-app" class="d-none"></div>
+    <script>
+        Vue.createApp({
+            setup() {
+                const { onMounted, onUnmounted } = Vue;
+                let forms = [];
+
+                const handleConfirm = (event) => {
+                    event.preventDefault();
+
+                    if (window.confirm(event.currentTarget.dataset.confirm)) {
+                        event.currentTarget.submit();
+                    }
+                };
+
+                onMounted(() => {
+                    forms = Array.from(document.querySelectorAll('form[data-confirm]'));
+                    forms.forEach((form) => form.addEventListener('submit', handleConfirm));
+                });
+
+                onUnmounted(() => {
+                    forms.forEach((form) => form.removeEventListener('submit', handleConfirm));
+                });
+
+                return () => null;
+            },
+        }).mount('#trn-approvals-vue-app');
+    </script>
 @endsection

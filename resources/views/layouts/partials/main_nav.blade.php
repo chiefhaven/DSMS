@@ -1,6 +1,6 @@
 <div class="content-side content-side-full">
     <script>
-        const { createApp, ref,reactive, onMounted, watch, nextTick, computed, nBeforeUnmount, onUnmounted, toRaw } = Vue;
+        const { createApp, ref, reactive, onMounted, watch, nextTick, computed, onUnmounted, toRaw } = Vue;
 
     </script>
     @php

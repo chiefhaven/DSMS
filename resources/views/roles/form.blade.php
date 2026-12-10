@@ -74,12 +74,32 @@
         </form>
     </div>
 
+    <div id="role-permissions-vue-app"></div>
+
     <script>
-        document.getElementById('toggle-all').addEventListener('click', function () {
-            const boxes = document.querySelectorAll('.permission-box');
-            const allChecked = Array.from(boxes).every(b => b.checked);
-            boxes.forEach(b => b.checked = !allChecked);
-            this.textContent = allChecked ? 'Select all' : 'Clear all';
-        });
+        Vue.createApp({
+            setup() {
+                const { onMounted, onUnmounted } = Vue;
+                let toggleButton = null;
+
+                const togglePermissions = function () {
+                    const boxes = document.querySelectorAll('.permission-box');
+                    const allChecked = Array.from(boxes).every(b => b.checked);
+                    boxes.forEach(b => b.checked = !allChecked);
+                    toggleButton.textContent = allChecked ? 'Select all' : 'Clear all';
+                };
+
+                onMounted(() => {
+                    toggleButton = document.getElementById('toggle-all');
+                    toggleButton.addEventListener('click', togglePermissions);
+                });
+
+                onUnmounted(() => {
+                    if (toggleButton) {
+                        toggleButton.removeEventListener('click', togglePermissions);
+                    }
+                });
+            }
+        }).mount('#role-permissions-vue-app');
     </script>
 @endsection

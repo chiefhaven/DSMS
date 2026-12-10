@@ -5,11 +5,12 @@ namespace App\Notifications;
 use Illuminate\Notifications\Notification;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Bus\Queueable;
-use Carbon\Carbon;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use App\Notifications\Channels\SmsChannel;
 use App\Http\Controllers\havenUtils as ControllersHavenUtils;
 
-class ExpensePaymentMade extends Notification
+class ExpensePaymentMade extends Notification implements ShouldQueue, ShouldBeEncrypted
 {
     use Queueable;
 
@@ -21,11 +22,12 @@ class ExpensePaymentMade extends Notification
     /**
      * Create a new notification instance.
      */
-    public function __construct($student, $expense, $expensePayment)
+    public function __construct($student, $expense, $expensePayment = null)
     {
         $this->student = $student;
         $this->expense = $expense;
         $this->expensePayment = $expensePayment;
+        $this->afterCommit();
 
         // Efficient: resolve once
         $this->expenseTypeName = ControllersHavenUtils::getExpenceTypeOption($expense->pivot->expense_type) ?? 'Unknown Expense Type';
@@ -44,14 +46,19 @@ class ExpensePaymentMade extends Notification
      */
     public function toSms($notifiable)
     {
-        return sprintf(
-            "RTD payment receipt:\nName: %s %s\nAmount: K%s\nExpense: %s\nView: %s",
+        $message = sprintf(
+            "Payment receipt: %s %s paid K%s for %s.",
             $this->student->fname,
             $this->student->sname,
-            number_format($this->expensePayment->amount, 2),
-            $this->expenseTypeName,
-            url("/expense-payment-receipt/{$this->expense->pivot->id}")
+            number_format($this->paymentAmount(), 2),
+            $this->expenseTypeName
         );
+
+        if ($receiptUrl = $this->receiptUrl()) {
+            $message .= "\nView receipt: ".$receiptUrl;
+        }
+
+        return $message;
     }
 
     /**
@@ -59,12 +66,16 @@ class ExpensePaymentMade extends Notification
      */
     public function toMail($notifiable)
     {
-        return (new MailMessage)
-            ->subject('Receipt for RTD Payment')
+        $mail = (new MailMessage)
+            ->subject('Payment receipt')
             ->greeting("Hello {$this->student->fname} {$this->student->sname},")
-            ->line("A payment of K" . number_format($this->expensePayment->amount, 2) . " has been recorded for the expense: {$this->expenseTypeName}.")
-            ->action('View Receipt', url("/expense-payment-receipt/{$this->expense->pivot->id}"))
-            ->line('Thank you for enrolling with Daron!');
+            ->line("Payment of K".number_format($this->paymentAmount(), 2)." received for {$this->expenseTypeName}.");
+
+        if ($receiptUrl = $this->receiptUrl()) {
+            $mail->action('View receipt', $receiptUrl);
+        }
+
+        return $mail->line('Thank you.');
     }
 
     /**
@@ -73,10 +84,10 @@ class ExpensePaymentMade extends Notification
     public function toDatabase($notifiable)
     {
         return [
-            'title' => 'RTD Payment Made',
-            'body' => "Payment of K" . number_format($this->expensePayment->amount, 2) . " recorded for: {$this->expenseTypeName}.",
+            'title' => 'Payment receipt',
+            'body' => "Payment of K".number_format($this->paymentAmount(), 2)." received for {$this->expenseTypeName}.",
             'student_id' => $this->student->id,
-            'url' => url("/expense-payment-receipt/{$this->expense->pivot->id}"),
+            'url' => $this->receiptUrl(),
             'created_at' => now(),
         ];
     }
@@ -86,12 +97,20 @@ class ExpensePaymentMade extends Notification
      */
     public function toArray($notifiable)
     {
-        return [
-            'title' => 'RTD Payment Receipt',
-            'body' => "Payment of K" . number_format($this->expensePayment->amount, 2) . " has been made for {$this->expenseTypeName}.",
-            'student_id' => $this->student->id,
-            'url' => url("/expense-payment-receipt/{$this->expense->pivot->id}"),
-            'created_at' => now(),
-        ];
+        return $this->toDatabase($notifiable);
+    }
+
+    private function receiptUrl(): ?string
+    {
+        if (!$this->expensePayment) {
+            return null;
+        }
+
+        return url('/expense-payment-receipt/'.$this->expensePayment->getKey());
+    }
+
+    private function paymentAmount(): float
+    {
+        return (float) ($this->expensePayment->amount ?? optional(optional($this->expense)->pivot)->amount ?? 0);
     }
 }

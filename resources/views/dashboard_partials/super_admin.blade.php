@@ -520,7 +520,7 @@
 ============================================================ --}}
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+{
     const {
         createApp,
         ref,
@@ -537,11 +537,13 @@ document.addEventListener('DOMContentLoaded', function () {
         autoWidth: false
     };
 
-    ['#dashboardStudentsTable', '#dashboardInstructorsTable'].forEach(selector => {
-        if ($.fn.DataTable && $(selector).length) {
-            $(selector).DataTable(tableOptions);
-        }
-    });
+    const initializeDashboardTables = () => {
+        ['#dashboardStudentsTable', '#dashboardInstructorsTable'].forEach(selector => {
+            if ($.fn.DataTable && $(selector).length) {
+                $(selector).DataTable(tableOptions);
+            }
+        });
+    };
 
     const invoiceTableSelector = '#dashboardInvoicesTable';
     const destroyInvoicesTable = () => {
@@ -916,6 +918,48 @@ document.addEventListener('DOMContentLoaded', function () {
 
             onMounted(() => {
                 filterDashboard();
+                initializeDashboardTables();
+
+                if ($.fn.DataTable && $('#activitiesTable').length) {
+                    $('#activitiesTable').DataTable({
+                        order: [[2, 'desc']],
+                        scrollCollapse: true,
+                        scrollX: true,
+
+                        columnDefs: [
+                            {
+                                targets: 2,
+                                type: 'num',
+                                render: function (data, type, row, meta) {
+                                    if (type === 'sort' || type === 'type') {
+                                        const cell = meta.settings.aoData[meta.row]
+                                            .anCells[meta.col];
+
+                                        return Number(
+                                            $(cell).attr('data-order') || 0
+                                        );
+                                    }
+
+                                    return data;
+                                }
+                            },
+                            {
+                                targets: 0,
+                                orderable: false
+                            }
+                        ],
+
+                        pageLength: 10,
+                        autoWidth: false
+                    });
+                }
+
+                if (window.bootstrap?.Tooltip) {
+                    document.querySelectorAll('[data-bs-toggle="tooltip"]')
+                        .forEach(element => {
+                            bootstrap.Tooltip.getOrCreateInstance(element);
+                        });
+                }
             });
 
             return {
@@ -935,60 +979,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }).mount('#dashboardSummary');
 
-
-    /*
-    |--------------------------------------------------------------------------
-    | System Activities DataTable
-    |--------------------------------------------------------------------------
-    */
-
-    if ($.fn.DataTable && $('#activitiesTable').length) {
-        $('#activitiesTable').DataTable({
-            order: [[2, 'desc']],
-            scrollCollapse: true,
-            scrollX: true,
-
-            columnDefs: [
-                {
-                    targets: 2,
-                    type: 'num',
-                    render: function (data, type, row, meta) {
-                        if (type === 'sort' || type === 'type') {
-                            const cell = meta.settings.aoData[meta.row]
-                                .anCells[meta.col];
-
-                            return Number(
-                                $(cell).attr('data-order') || 0
-                            );
-                        }
-
-                        return data;
-                    }
-                },
-                {
-                    targets: 0,
-                    orderable: false
-                }
-            ],
-
-            pageLength: 10,
-            autoWidth: false
-        });
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Bootstrap Tooltips
-    |--------------------------------------------------------------------------
-    */
-
-    if (window.bootstrap?.Tooltip) {
-        document.querySelectorAll('[data-bs-toggle="tooltip"]')
-            .forEach(element => {
-                bootstrap.Tooltip.getOrCreateInstance(element);
-            });
-    }
-});
+}
 </script>
 
 
@@ -1032,14 +1023,17 @@ document.addEventListener('DOMContentLoaded', function () {
      ATTENDANCE CHART
 ============================================================ --}}
 
+<div id="super-admin-attendance-chart-vue-app" hidden></div>
 <script>
-$(function () {
-    let attendanceChart = null;
-    let coursesChart = null;
+Vue.createApp({
+    setup() {
+        const { onMounted, onUnmounted } = Vue;
+        const summaryDataUrl = @json(url('/summaryData'));
+        let attendanceChart = null;
 
-    function loadAttendanceData() {
-        $.getJSON("{{ url('/summaryData') }}")
-            .done(function (data) {
+        const loadAttendanceData = async () => {
+            try {
+                const { data } = await axios.get(summaryDataUrl);
                 if (
                     !data
                     || !Array.isArray(data.attendances)
@@ -1073,39 +1067,28 @@ $(function () {
                 const attendanceValues = labels.map(
                     date => attendanceMap[date] || 0
                 );
-
                 const scheduleValues = labels.map(
                     date => scheduleMap[date] || 0
                 );
 
-                renderAttendanceChart(
-                    labels,
-                    attendanceValues,
-                    scheduleValues
-                );
-            })
-            .fail(function (xhr, status, error) {
+                renderAttendanceChart(labels, attendanceValues, scheduleValues);
+            } catch (error) {
                 console.error(
                     'Unable to load attendance statistics:',
-                    error
+                    error.response?.data?.message || error.message
                 );
-            });
-    }
+            }
+        };
 
-    function renderAttendanceChart(labels, attendanceValues, scheduleValues) {
-        const canvas = document.getElementById('attendancesChart');
+        const renderAttendanceChart = (labels, attendanceValues, scheduleValues) => {
+            const canvas = document.getElementById('attendancesChart');
 
-        if (!canvas || typeof Chart === 'undefined') {
-            return;
-        }
+            if (!canvas || typeof Chart === 'undefined') {
+                return;
+            }
 
-        if (attendanceChart) {
-            attendanceChart.destroy();
-        }
-
-        const hasTimeAdapter = typeof moment !== 'undefined';
-
-        attendanceChart = new Chart(canvas.getContext('2d'), {
+            attendanceChart?.destroy();
+            attendanceChart = new Chart(canvas.getContext('2d'), {
             type: 'line',
 
             data: {
@@ -1173,9 +1156,13 @@ $(function () {
                     }
                 }
             }
-        });
-    }
+            });
+        };
 
-    loadAttendanceData();
-});
+        onMounted(loadAttendanceData);
+        onUnmounted(() => attendanceChart?.destroy());
+
+        return () => null;
+    }
+}).mount('#super-admin-attendance-chart-vue-app');
 </script>

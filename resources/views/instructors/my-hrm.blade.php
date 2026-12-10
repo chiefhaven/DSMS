@@ -162,7 +162,7 @@
                                                     <td>{{ $leave->reviewer?->name ?? ($leave->status === 'pending' ? 'Pending review' : '—') }}</td>
                                                     <td class="text-end">
                                                         @if($leave->status === 'pending')
-                                                            <form method="POST" action="{{ route('instructor.leave-requests.cancel', $leave->id) }}" onsubmit="return confirm('Cancel this leave request?');">
+                                                            <form method="POST" action="{{ route('instructor.leave-requests.cancel', $leave->id) }}" data-confirm="Cancel this leave request?">
                                                                 @csrf
                                                                 <button type="submit" class="btn btn-sm btn-alt-secondary">Cancel</button>
                                                             </form>
@@ -183,4 +183,32 @@
         </div>
     </div>
 </div>
+<div id="my-hrm-vue-app" class="d-none"></div>
+<script>
+    Vue.createApp({
+        setup() {
+            const { onMounted, onUnmounted } = Vue;
+            let forms = [];
+
+            const handleConfirm = (event) => {
+                event.preventDefault();
+
+                if (window.confirm(event.currentTarget.dataset.confirm)) {
+                    event.currentTarget.submit();
+                }
+            };
+
+            onMounted(() => {
+                forms = Array.from(document.querySelectorAll('form[data-confirm]'));
+                forms.forEach((form) => form.addEventListener('submit', handleConfirm));
+            });
+
+            onUnmounted(() => {
+                forms.forEach((form) => form.removeEventListener('submit', handleConfirm));
+            });
+
+            return () => null;
+        },
+    }).mount('#my-hrm-vue-app');
+</script>
 @endsection

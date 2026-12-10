@@ -95,9 +95,9 @@ class BulkAttendanceController extends Controller
                 }
                 if (!$bulk->inaccessible_attendances_count && auth()->user()->can('delete bulk attendances')) {
                     $argument = e(json_encode(['id' => $bulk->id]));
-                    $actions .= '<a class="dropdown-item nav-main-link btn text-danger" href="javascript:void(0);" onclick="openDeleteBulkAttendance(' . $argument . ')">
+                    $actions .= '<button type="button" class="dropdown-item nav-main-link btn text-danger" data-action="delete-bulk-attendance" data-bulk-attendance=\'' . $argument . '\'>
                                 <i class="fa fa-trash me-2"></i>Delete
-                            </a>';
+                            </button>';
                 }
 
                 if ($actions === '') {

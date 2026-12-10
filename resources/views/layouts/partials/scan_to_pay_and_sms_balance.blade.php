@@ -1,10 +1,9 @@
 
 {{-- Scan to Pay --}}
 @can('record expense payments')
-    <button type="button"
+    <a href="/scan-to-pay"
         class="btn btn-alt-secondary position-relative"
-        title="Scan to Pay"
-        onclick="window.location.href='/scan-to-pay'">
+        title="Scan to Pay">
 
         @if(isset($scanCount) && $scanCount > 0)
             <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-info"
@@ -14,7 +13,7 @@
         @endif
 
         <i class="fa fa-fw fa-qrcode"></i>
-    </button>
+    </a>
 @endcan
 
 

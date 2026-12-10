@@ -318,6 +318,10 @@ Route::get("/scan-to-pay", function(){
     return view("expenses.scanToPay");
  })->middleware(['auth', 'permission:record expense payments']);
 
+Route::post('/scan-to-pay/authorize', [RoleDispatcherController::class, 'authorizeExpenseScan'])
+    ->middleware(['auth', 'permission:record expense payments'])
+    ->name('expense-scan.authorize');
+
 require __DIR__.'/student-resources.php';
 require __DIR__.'/operations-resources.php';
 require __DIR__.'/teaching-resources.php';

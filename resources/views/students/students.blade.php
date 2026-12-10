@@ -401,21 +401,24 @@
     @endcanany
 
     @canany(['enter student TRN', 'edit student TRN'])
+        <div id="student-trn-submit-vue-app" hidden></div>
         <script>
-            (function () {
+            Vue.createApp({
+                setup() {
+                    const { onMounted, onUnmounted } = Vue;
                 const editStudentTrnForm = document.getElementById('editStudentTrnForm');
                 const editStudentTrnInput = document.getElementById('editStudentTrnInput');
                 const editStudentTrnError = document.getElementById('editStudentTrnError');
                 const canEnterStudentTrn = @json(auth()->user()->can('enter student TRN'));
                 const canEditStudentTrn = @json(auth()->user()->can('edit student TRN'));
 
-                editStudentTrnInput.addEventListener('input', function () {
+                const handleInput = () => {
                     editStudentTrnInput.classList.remove('is-invalid');
                     editStudentTrnError.textContent = '';
                     editStudentTrnError.classList.remove('d-block');
-                });
+                };
 
-                editStudentTrnForm.addEventListener('submit', async function (event) {
+                const handleSubmit = async (event) => {
                     event.preventDefault();
                     if (!window.studentTrnCamera.isPictureStep()) {
                         window.studentTrnCamera.goToPictureStep();
@@ -446,7 +449,7 @@
                         const actionButton = Array.from(document.querySelectorAll('.edit-trn-btn'))
                             .find((button) => button.dataset.id === studentId);
                         if (actionButton) {
-                            $(actionButton).data('trn', response.data.trn || '');
+                            actionButton.dataset.trn = response.data.trn || '';
                             actionButton.dataset.trnPictureUrl = response.data.trn_picture_url || '';
                             const trnCell = actionButton.closest('tr').querySelector('.student-trn-cell');
                             if (trnCell) trnCell.textContent = response.data.trn || '-';
@@ -496,8 +499,28 @@
                     } finally {
                         submitButton.disabled = false;
                     }
+                };
+
+                onMounted(() => {
+                    if (!editStudentTrnForm || !editStudentTrnInput || !editStudentTrnError) {
+                        throw new Error('Student TRN form elements were not found.');
+                    }
+                    if (!window.studentTrnCamera) {
+                        throw new Error('Student TRN camera is unavailable.');
+                    }
+
+                    editStudentTrnInput.addEventListener('input', handleInput);
+                    editStudentTrnForm.addEventListener('submit', handleSubmit);
                 });
-            })();
+
+                onUnmounted(() => {
+                    editStudentTrnInput?.removeEventListener('input', handleInput);
+                    editStudentTrnForm?.removeEventListener('submit', handleSubmit);
+                });
+
+                return () => null;
+                }
+            }).mount('#student-trn-submit-vue-app');
         </script>
     @endcanany
 
@@ -585,6 +608,7 @@
                 const studentStatus = ref('');
                 const completionNotes = ref('');
                 const isUpdating = ref(false);
+                const studentsTableElement = document.getElementById('studentsTable');
 
                 onMounted(() => {
                     nextTick(() => {
@@ -695,52 +719,7 @@
                             { data: 'email' },
                             { data: 'trn', className: 'student-trn-cell' }
                         ],
-                        order: [[6, @json($studentStatus === 'unenrolled' ? 'asc' : 'desc')]],
-                        drawCallback: function () {
-                            $('.change-status-btn').on('click', function () {
-                                const id = $(this).data('id');
-                                const status = $(this).data('status');
-                                const fname = $(this).data('fname');
-                                const mname = $(this).data('mname');
-                                const sname = $(this).data('sname');
-
-                                const fullName = `${fname} ${mname ?? ''} ${sname}`.trim();
-
-                                openStatusChangeModal(id, status, fullName);
-                            });
-
-                            $(document).on('click', '.status-span', function () {
-                                const id = $(this).data('id');
-                                const status = $(this).data('status');
-                                const fname = $(this).data('fname');
-                                const mname = $(this).data('mname');
-                                const sname = $(this).data('sname');
-
-                                const fullName = `${fname} ${mname || ''} ${sname}`.trim();
-
-                                openStatusChangeModal(id, status, fullName);
-                            });
-
-                            $('.delete-confirm').on('click', function (e) {
-                                e.preventDefault();
-                                var form = $(this).closest('form');
-                                Swal.fire({
-                                    title: 'Delete Student',
-                                    text: 'Do you want to delete this student?',
-                                    icon: 'warning',
-                                    showCancelButton: true,
-                                    confirmButtonColor: '#d33',
-                                    cancelButtonColor: '#3085d6',
-                                    confirmButtonText: 'Delete!',
-                                    cancelButtonText: 'Cancel'
-                                }).then((result) => {
-                                    if (result.isConfirmed) {
-                                        form.submit();
-                                        $('#studentsTable').DataTable().ajax.reload();
-                                    }
-                                });
-                            });
-                        }
+                        order: [[6, @json($studentStatus === 'unenrolled' ? 'asc' : 'desc')]]
                     });
                 };
 
@@ -750,6 +729,52 @@
                     studentStatus.value = status;
                     showStatusChangeModal.value = true;
                 };
+
+                const handleTableClick = (event) => {
+                    const trigger = event.target instanceof Element
+                        ? event.target.closest('.change-status-btn, .status-span, .delete-confirm')
+                        : null;
+                    if (!trigger || !studentsTableElement?.contains(trigger)) return;
+
+                    if (trigger.matches('.delete-confirm')) {
+                        event.preventDefault();
+                        const form = trigger.closest('form');
+                        if (!form) {
+                            throw new Error('Student delete form was not found.');
+                        }
+                        Swal.fire({
+                            title: 'Delete Student',
+                            text: 'Do you want to delete this student?',
+                            icon: 'warning',
+                            showCancelButton: true,
+                            confirmButtonColor: '#d33',
+                            cancelButtonColor: '#3085d6',
+                            confirmButtonText: 'Delete!',
+                            cancelButtonText: 'Cancel'
+                        }).then((result) => {
+                            if (result.isConfirmed) {
+                                form.submit();
+                                $('#studentsTable').DataTable().ajax.reload();
+                            }
+                        });
+                        return;
+                    }
+
+                    const { id, status, fname, mname, sname } = trigger.dataset;
+                    const fullName = `${fname || ''} ${mname || ''} ${sname || ''}`.trim();
+                    openStatusChangeModal(id, status, fullName);
+                };
+
+                onMounted(() => {
+                    if (!studentsTableElement) {
+                        throw new Error('Students table was not found.');
+                    }
+                    studentsTableElement.addEventListener('click', handleTableClick);
+                });
+
+                onUnmounted(() => {
+                    studentsTableElement?.removeEventListener('click', handleTableClick);
+                });
 
                 const closeStatusChangeModal = () => {
                     showStatusChangeModal.value = false;

@@ -241,17 +241,30 @@
 
 </div>
 
+<div id="dashboard-students-vue-app" hidden></div>
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    if ($.fn.DataTable && $('#dashboardStudentsTable').length) {
-        $('#dashboardStudentsTable').DataTable({
-            scrollCollapse: true,
-            scrollX: true,
-            pageLength: 10,
-            autoWidth: false
+Vue.createApp({
+    setup() {
+        const { onMounted, onUnmounted } = Vue;
+        const tableElement = document.getElementById('dashboardStudentsTable');
+        let table = null;
+
+        onMounted(() => {
+            if ($.fn.DataTable && tableElement) {
+                table = $(tableElement).DataTable({
+                    scrollCollapse: true,
+                    scrollX: true,
+                    pageLength: 10,
+                    autoWidth: false
+                });
+            }
         });
+
+        onUnmounted(() => table?.destroy());
+
+        return () => null;
     }
-});
+}).mount('#dashboard-students-vue-app');
 </script>
 
 {{-- ============================================================
@@ -260,7 +273,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 @can('view invoices')
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+{
     const { createApp, ref, onMounted, nextTick } = Vue;
     const invoiceTableSelector = '#dashboardInvoicesTable';
     const tableOptions = {
@@ -338,7 +351,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             };
 
-            onMounted(loadInvoices);
+            onMounted(() => {
+                loadInvoices();
+
+                if (window.bootstrap?.Tooltip) {
+                    document.querySelectorAll('[data-bs-toggle="tooltip"]')
+                        .forEach(element => {
+                            bootstrap.Tooltip.getOrCreateInstance(element);
+                        });
+                }
+            });
 
             return {
                 loading,
@@ -349,20 +371,7 @@ document.addEventListener('DOMContentLoaded', function () {
             };
         }
     }).mount('#invoicesBlock');
-
-    /*
-    |--------------------------------------------------------------------------
-    | Bootstrap Tooltips
-    |--------------------------------------------------------------------------
-    */
-
-    if (window.bootstrap?.Tooltip) {
-        document.querySelectorAll('[data-bs-toggle="tooltip"]')
-            .forEach(element => {
-                bootstrap.Tooltip.getOrCreateInstance(element);
-            });
-    }
-});
+}
 </script>
 @endcan
 

@@ -122,6 +122,14 @@ Route::post('/studentExpensePayment/{student}/{expense}', [ExpensePaymentControl
     ->name('makeExpensePayment')
     ->middleware('auth:sanctum');
 
+Route::post('/studentExpensePayment/{student}/{expense}/request-code', [ExpensePaymentController::class, 'requestConfirmationCode'])
+    ->name('requestExpensePaymentConfirmationCode')
+    ->middleware(['auth:sanctum', 'throttle:3,10']);
+
+Route::post('/studentExpensePayment/{student}/{expense}/verify-code', [ExpensePaymentController::class, 'verifyConfirmationCode'])
+    ->name('verifyExpensePaymentConfirmationCode')
+    ->middleware(['auth:sanctum', 'throttle:10,10']);
+
 Route::get('/getPaymentMethods', [PaymentMethodController::class, 'fetchPaymentMethods'])
     ->name('paymentMethods')
     ->middleware(['auth:sanctum', 'permission:record fee payments']);

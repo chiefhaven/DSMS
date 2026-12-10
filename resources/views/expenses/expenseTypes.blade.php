@@ -1,6 +1,7 @@
 @extends('layouts.backend')
 
 @section('content')
+<div id="expenseTypes">
 <!-- Hero -->
 <div class="bg-body-light">
   <div class="content content-full">
@@ -17,7 +18,7 @@
           <button
             type="button"
             class="dropdown-item"
-            onclick="window.expenseTypeApp.openCreateModal()"
+            @click="openCreateModal"
           >
             <i class="fa fa-file-plus me-2"></i> Add expense type
           </button>
@@ -28,7 +29,7 @@
 </div>
 
 <!-- Main Content -->
-<div class="content" id="expenseTypes">
+<div class="content">
     <div class="block block-rounded block-bordered">
         <div class="content-full">
         <div class="row">
@@ -167,6 +168,7 @@
   @endcanany
 </div>
 </div>
+  </div>
 <!-- END Main Content -->
 
 <!-- Vue Script -->
@@ -175,6 +177,7 @@
         setup() {
             const loadingData = ref(false);
             const licenceClasses = ref([]);
+            let tableElement = null;
             const form = ref({
                 name: '',
                 licence_classes: [],
@@ -299,6 +302,21 @@
                 });
             };
 
+            const handleActionClick = (event) => {
+                const trigger = event.target instanceof Element
+                    ? event.target.closest('[data-action="edit-expense-type"], [data-action="delete-expense-type"]')
+                    : null;
+                if (!trigger || !tableElement?.contains(trigger)) return;
+
+                event.preventDefault();
+                const expenseType = JSON.parse(trigger.dataset.expenseType);
+                if (trigger.dataset.action === 'edit-expense-type') {
+                    openEditModal(expenseType);
+                } else {
+                    deleteExpenseType(expenseType);
+                }
+            };
+
             const getExpenseTypes = () => {
                 NProgress.start();
                 loadingData.value = true;
@@ -328,7 +346,21 @@
                 });
             };
 
-            onMounted(() => { getExpenseTypes(); });
+            onMounted(() => {
+                tableElement = document.getElementById('expenseTypesTable');
+                if (!tableElement) {
+                    throw new Error('Expense types table was not found.');
+                }
+                tableElement.addEventListener('click', handleActionClick);
+                getExpenseTypes();
+            });
+
+            onUnmounted(() => {
+                tableElement?.removeEventListener('click', handleActionClick);
+                if ($.fn.DataTable.isDataTable('#expenseTypesTable')) {
+                    $('#expenseTypesTable').DataTable().destroy();
+                }
+            });
 
             return {
                 loadingData, form, isEditMode, addOption, removeOption,
@@ -337,15 +369,6 @@
         },
     });
 
-    window.expenseTypeApp = expenseTypes.mount('#expenseTypes');
-
-    window.openEditExpenseType = el => {
-    const expenseType = JSON.parse(el.dataset.expenseType);
-    window.expenseTypeApp.openEditModal(expenseType);
-    };
-
-    window.openDeleteExpenseType = expenseType => {
-    window.expenseTypeApp.deleteExpenseType(expenseType);
-    };
+    expenseTypes.mount('#expenseTypes');
 </script>
 @endsection

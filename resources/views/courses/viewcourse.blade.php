@@ -87,6 +87,7 @@
         const showCourseLessons = ref(true);
         const lessonName = ref('');
         const isLoading = ref(false);
+        let $lessonInput = null;
 
         const course = ref({
             id: null,
@@ -126,6 +127,20 @@
 
         onMounted(() => {
             fetchCourseDetails(courseId);
+        });
+
+        watch(showActions, async (value) => {
+            if (value) {
+                await nextTick();
+                lessonSearch();
+            }
+        });
+
+        onUnmounted(() => {
+            if ($lessonInput) {
+                $lessonInput.typeahead('destroy');
+                $lessonInput = null;
+            }
         });
 
         const closeForm = () => {
@@ -216,9 +231,17 @@
         };
 
         const lessonSearch = () => {
-            const path = "{{ route('lesson-search') }}";
+            const lessonInput = document.querySelector('#viewCourse #lesson');
+            if (!lessonInput || $lessonInput) {
+                return;
+            }
+            if (!window.jQuery?.fn?.typeahead) {
+                throw new Error('Bootstrap typeahead plugin is unavailable.');
+            }
 
-            $('#lesson').typeahead({
+            const path = "{{ route('lesson-search') }}";
+            $lessonInput = window.jQuery(lessonInput);
+            $lessonInput.typeahead({
                 minLength: 1,
                 highlight: true,
                 source: function (query, process) {
@@ -257,7 +280,7 @@
                         });
                     }
 
-                    $('#lesson').val('');
+                    $lessonInput.val('');
                 },
             });
         };

@@ -61,7 +61,7 @@
                                             <button
                                               @click="loadPaymentForm(expense)"
                                               class="btn btn-primary rounded-pill px-4 mb-1"
-                                              :disabled="!expense.approved || expense.pivot?.status === 1 || expense.pivot?.repeat === 1 || expense.pivot?.amount === '00'"
+                                              :disabled="isSubmitting || !expense.approved || expense.pivot?.status === 1 || expense.pivot?.repeat === 1 || expense.pivot?.amount === '00'"
                                             >
                                               Pay
                                             </button>
@@ -110,60 +110,140 @@
             <div class="modal-content">
                 <div class="modal-header bg-primary">
                     <h5 class="block-title text-white fs-4 fw-bold" id="paymentModalLabel">Make payment</h5>
-                    <button type="button" class="btn-close btn-close-white" @click="cancel" aria-label="Close"></button>
+                    <button
+                        type="button"
+                        class="btn-close btn-close-white"
+                        @click="cancel"
+                        aria-label="Close"
+                        :disabled="isSubmitting || isRequestingCode || isVerifyingCode"
+                    ></button>
                 </div>
                 <div class="modal-body">
                     <form @submit.prevent="submitPayment">
-                    <div class="mb-3">
-                        <label class="form-label">Expense Group</label>
-                        <input type="text" class="form-control" :value="selectedExpense.group" disabled />
-                    </div>
+                        <div v-if="paymentStep === 1">
+                            <div class="mb-3">
+                                <label class="form-label">Expense Group</label>
+                                <input type="text" class="form-control" :value="selectedExpense.group" disabled />
+                            </div>
 
-                    <div class="mb-3">
-                        <label class="form-label">Expense Type</label>
-                        <input type="text" class="form-control"
-                            :value="`${getExpenseOptionName(selectedExpense.pivot?.expense_type)}`"
-                            disabled />
-                    </div>
+                            <div class="mb-3">
+                                <label class="form-label">Expense Type</label>
+                                <input type="text" class="form-control"
+                                    :value="`${getExpenseOptionName(selectedExpense.pivot?.expense_type)}`"
+                                    disabled />
+                            </div>
 
-                    <div class="mb-3">
-                        <label for="amount" class="form-label">Amount (MWK)</label>
-                        <input
-                        type="number"
-                        step="0.01"
-                        id="amount"
-                        class="form-control"
-                        v-model.number="form.amount"
-                        required
-                        />
-                    </div>
+                            <div class="mb-3">
+                                <label for="amount" class="form-label">Amount (MWK)</label>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    min="1"
+                                    id="amount"
+                                    class="form-control"
+                                    v-model.number="form.amount"
+                                    :disabled="isRequestingCode || isSubmitting"
+                                    required
+                                />
+                            </div>
 
-                    <div class="mb-3">
-                        <label for="payment_method" class="form-label">Payment Method</label>
-                        <select id="payment_method" class="form-control" v-model="form.payment_method" required>
-                        <option value="">Select</option>
-                        <option value="Cash">Cash</option>
-                        <option value="Bank Transfer">Bank Transfer</option>
-                        <option value="Mobile Money">Mobile Money</option>
-                        </select>
-                    </div>
+                            <p class="text-muted">A confirmation code will be sent to the student's phone number and email address.</p>
 
-                    <x-form-actions modal>
-                        <x-slot:cancel>
-                            <button type="button" class="btn btn-alt-secondary rounded-pill px-4" @click="cancel" :disabled="isSubmitting">Cancel</button>
-                        </x-slot:cancel>
-                        <button
-                          type="submit"
-                          class="btn btn-primary rounded-pill px-4"
-                          :disabled="isSubmitting"
-                        >
-                          <span v-if="isSubmitting">
-                            <i class="fa fa-spinner fa-spin"></i> Submitting...
-                          </span>
-                          <span v-else>Save</span>
-                        </button>
+                            <x-form-actions modal>
+                                <x-slot:cancel>
+                                    <button type="button" class="btn btn-alt-secondary rounded-pill px-4" @click="cancel" :disabled="isRequestingCode || isSubmitting">Cancel</button>
+                                </x-slot:cancel>
+                                <button
+                                    type="button"
+                                    class="btn btn-primary rounded-pill px-4"
+                                    @click="requestConfirmationCode"
+                                    :disabled="isRequestingCode || isSubmitting"
+                                >
+                                    <span v-if="isRequestingCode">
+                                        <i class="fa fa-spinner fa-spin"></i> Sending code...
+                                    </span>
+                                    <span v-else>Send confirmation code</span>
+                                </button>
+                            </x-form-actions>
+                        </div>
 
-                    </x-form-actions>
+                        <div v-else>
+                            <div class="alert alert-info" role="status">
+                                @{{ confirmationMessage }}. Enter it below.
+                            </div>
+
+                            <div class="mb-3">
+                                <div class="d-flex gap-2 justify-content-center">
+                                    <input
+                                        v-for="(digit, index) in confirmationDigits"
+                                        :key="index"
+                                        :id="'confirmation-code-digit-' + index"
+                                        type="text"
+                                        class="form-control text-center"
+                                        style="width: 46px; height: 50px; font-size: 1.25rem;"
+                                        :value="digit"
+                                        :aria-label="'Confirmation code digit ' + (index + 1)"
+                                        inputmode="numeric"
+                                        :autocomplete="index === 0 ? 'one-time-code' : 'off'"
+                                        pattern="[0-9]"
+                                        maxlength="1"
+                                        :disabled="isVerifyingCode || isCodeVerified || isSubmitting"
+                                        @input="handleConfirmationCodeInput(index, $event)"
+                                        @keydown.backspace="handleConfirmationCodeBackspace(index, $event)"
+                                        @paste.prevent="handleConfirmationCodePaste(index, $event)"
+                                    />
+                                </div>
+                                <small v-if="isVerifyingCode" class="text-muted d-block text-center mt-2">Verifying code...</small>
+                                <small v-else-if="isCodeVerified" class="text-success d-block text-center mt-2">Code verified.</small>
+                            </div>
+
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <button
+                                        type="button"
+                                        class="btn btn-link p-0"
+                                        @click="requestConfirmationCode"
+                                        :disabled="isRequestingCode || isVerifyingCode || isSubmitting"
+                                    >
+                                        <span v-if="isRequestingCode">Sending...</span>
+                                        <span v-else>Resend code</span>
+                                    </button>
+                                    <small class="text-muted">Code expires in 10 minutes.</small>
+                                </div>
+
+                                <label for="payment_method" class="form-label">Payment Method</label>
+                                <select id="payment_method" class="form-control" v-model="form.payment_method" :disabled="isSubmitting" required>
+                                    <option value="">Select</option>
+                                    <option value="Cash">Cash</option>
+                                    <option value="Bank Transfer">Bank Transfer</option>
+                                    <option value="Mobile Money">Mobile Money</option>
+                                </select>
+                            </div>
+
+                            <x-form-actions modal>
+                                <x-slot:cancel>
+                                    <button type="button" class="btn btn-alt-secondary rounded-pill px-4" @click="cancel" :disabled="isSubmitting || isVerifyingCode">Cancel</button>
+                                </x-slot:cancel>
+                                <button
+                                    type="button"
+                                    class="btn btn-alt-secondary rounded-pill px-4"
+                                    @click="backToPaymentDetails"
+                                    :disabled="isSubmitting || isVerifyingCode"
+                                >
+                                    Back
+                                </button>
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary rounded-pill px-4"
+                                    :disabled="isSubmitting || isVerifyingCode || !isCodeVerified"
+                                >
+                                    <span v-if="isSubmitting">
+                                        <i class="fa fa-spinner fa-spin"></i> Submitting...
+                                    </span>
+                                    <span v-else>Save payment</span>
+                                </button>
+                            </x-form-actions>
+                        </div>
 
                     </form>
                 </div>
@@ -179,10 +259,21 @@
 const app = createApp({
     setup() {
         const student = ref(@json($student))
+        const studentPhoneDigits = String(student.value.phone || '').replace(/\D/g, '')
+        const confirmationRecipient = studentPhoneDigits.length >= 3
+            ? `***${studentPhoneDigits.slice(-3)}`
+            : 'registered contacts'
+        const confirmationMessage = `Confirmation code sent to student... ${confirmationRecipient}`
 
         const showPaymentForm = ref(false)
         const selectedExpense = ref({})
         const isSubmitting = ref(false)
+        const isRequestingCode = ref(false)
+        const isVerifyingCode = ref(false)
+        const isCodeVerified = ref(false)
+        const paymentStep = ref(1)
+        const confirmationDigits = reactive(['', '', '', '', '', ''])
+        const confirmationChallengeId = ref('')
         const form = reactive({
             amount: 0,
             payment_method: '',
@@ -226,9 +317,136 @@ const app = createApp({
         const getExpenseOptionName = (id) => optionIdToOptionName.value[id] || '-'
         const getExpenseTypeName = (id) => optionIdToTypeName.value[id] || '-'
 
+        const focusConfirmationDigit = (index) => {
+            document.getElementById(`confirmation-code-digit-${index}`)?.focus()
+        }
+
+        const clearConfirmationCode = () => {
+            confirmationDigits.forEach((_, index) => {
+                confirmationDigits[index] = ''
+            })
+            isCodeVerified.value = false
+        }
+
+        const verifyConfirmationCode = async () => {
+            const code = confirmationDigits.join('')
+            if (!/^\d{6}$/.test(code) || isVerifyingCode.value || isCodeVerified.value) return
+
+            isVerifyingCode.value = true
+            NProgress.start()
+
+            try {
+                const studentId = student.value.id
+                const expenseId = selectedExpense.value.id
+                await axios.post(`/api/studentExpensePayment/${studentId}/${expenseId}/verify-code`, {
+                    amount: form.amount,
+                    confirmation_code: code,
+                    confirmation_challenge_id: confirmationChallengeId.value,
+                })
+                isCodeVerified.value = true
+            } catch (error) {
+                clearConfirmationCode()
+                showAlert('Code not verified.', '', {
+                    icon: 'error',
+                    toast: true,
+                })
+            } finally {
+                isVerifyingCode.value = false
+                NProgress.done()
+                if (!isCodeVerified.value) {
+                    nextTick(() => focusConfirmationDigit(0))
+                }
+            }
+        }
+
+        const handleConfirmationCodeInput = (index, event) => {
+            const digits = String(event.target.value || '').replace(/\D/g, '')
+
+            if (digits.length > 1) {
+                confirmationDigits.slice(index).forEach((_, offset) => {
+                    confirmationDigits[index + offset] = ''
+                })
+                digits.slice(0, 6 - index).split('').forEach((digit, offset) => {
+                    confirmationDigits[index + offset] = digit
+                })
+            } else {
+                confirmationDigits[index] = digits
+            }
+
+            event.target.value = confirmationDigits[index]
+            const code = confirmationDigits.join('')
+
+            if (/^\d{6}$/.test(code)) {
+                verifyConfirmationCode()
+            } else if (digits && index < 5) {
+                focusConfirmationDigit(index + 1)
+            }
+        }
+
+        const handleConfirmationCodeBackspace = (index, event) => {
+            if (event.key === 'Backspace' && !confirmationDigits[index] && index > 0) {
+                focusConfirmationDigit(index - 1)
+            }
+        }
+
+        const handleConfirmationCodePaste = (index, event) => {
+            const digits = event.clipboardData.getData('text').replace(/\D/g, '')
+            if (!digits) return
+
+            confirmationDigits.slice(index).forEach((_, offset) => {
+                confirmationDigits[index + offset] = ''
+            })
+            digits.slice(0, 6 - index).split('').forEach((digit, offset) => {
+                confirmationDigits[index + offset] = digit
+            })
+
+            if (/^\d{6}$/.test(confirmationDigits.join(''))) {
+                verifyConfirmationCode()
+            } else {
+                focusConfirmationDigit(Math.min(index + digits.length, 5))
+            }
+        }
+
+        const requestConfirmationCode = async () => {
+            if (isRequestingCode.value || isSubmitting.value) return
+
+            isRequestingCode.value = true
+            NProgress.start()
+
+            try {
+                const studentId = student.value.id
+                const expenseId = selectedExpense.value.id
+                const response = await axios.post(
+                    `/api/studentExpensePayment/${studentId}/${expenseId}/request-code`,
+                    { amount: form.amount }
+                )
+
+                confirmationChallengeId.value = response.data.challenge_id
+                clearConfirmationCode()
+                form.payment_method = ''
+                paymentStep.value = 2
+                nextTick(() => focusConfirmationDigit(0))
+                showAlert(confirmationMessage, '', {
+                    icon: 'success',
+                    toast: true,
+                })
+            } catch (error) {
+                console.error('Confirmation code queue error:', error)
+                showAlert('Could not queue confirmation code.', error.response?.data?.message || '', {
+                    icon: 'error',
+                    toast: false,
+                    confirmText: 'OK',
+                    showCancel: false
+                })
+            } finally {
+                isRequestingCode.value = false
+                NProgress.done()
+            }
+        }
+
         //Payment submit
         const submitPayment = async () => {
-        if (isSubmitting.value) return
+        if (isSubmitting.value || isVerifyingCode.value || !isCodeVerified.value || paymentStep.value !== 2) return
 
         isSubmitting.value = true
         NProgress.start()
@@ -237,43 +455,73 @@ const app = createApp({
             const studentId = student.value.id
             const expenseId = selectedExpense.value.id
 
-            await axios.post(`/api/studentExpensePayment/${studentId}/${expenseId}`, form)
-
-            showAlert('Payment successful.', '', {
-            icon: 'success',
-            toast: true,
+            const response = await axios.post(`/api/studentExpensePayment/${studentId}/${expenseId}`, {
+                ...form,
+                confirmation_challenge_id: confirmationChallengeId.value,
             })
-            window.location.reload()
+
+            const expenseIndex = student.value.expenses.findIndex(expense => expense.id === expenseId)
+            const updatedExpense = response.data.expense
+            const expenseRow = student.value.expenses[expenseIndex]
+            Object.assign(expenseRow.pivot, updatedExpense.pivot)
+            selectedExpense.value = expenseRow
+
+            bootstrap.Modal.getInstance(document.getElementById('paymentModal'))?.hide()
+            paymentStep.value = 1
+            clearConfirmationCode()
+            confirmationChallengeId.value = ''
+            form.amount = 0
+            form.payment_method = ''
+            showAlert('Payment successful.', '', {
+                icon: 'success',
+                toast: true,
+            })
         } catch (error) {
             console.error('Payment error:', error)
             showAlert('Can not make payment.', error.response?.data?.message || '', {
-            icon: 'error',
-            toast: false,
-            confirmText: 'OK',
-            showCancel: false
+                icon: 'error',
+                toast: false,
+                confirmText: 'OK',
+                showCancel: false
             })
         } finally {
             isSubmitting.value = false
             NProgress.done()
-            cancel()
         }
         }
 
         //Show payment form
         const loadPaymentForm = (expense) => {
+            if (isSubmitting.value) return
             selectedExpense.value = expense
             form.amount = parseFloat(expense.pivot?.balance)
             form.payment_method = ''
+            paymentStep.value = 1
+            clearConfirmationCode()
+            confirmationChallengeId.value = ''
 
             const modalEl = document.getElementById('paymentModal')
             const modal = new bootstrap.Modal(modalEl)
             modal.show()
         }
 
+        const backToPaymentDetails = () => {
+            if (isSubmitting.value || isVerifyingCode.value) return
+            paymentStep.value = 1
+            clearConfirmationCode()
+            confirmationChallengeId.value = ''
+            form.payment_method = ''
+        }
+
         //Close payment modal
         const cancel = () => {
-        const modal = bootstrap.Modal.getInstance(document.getElementById('paymentModal'))
-        if (modal) modal.hide()
+            if (isSubmitting.value || isRequestingCode.value || isVerifyingCode.value) return
+            const modal = bootstrap.Modal.getInstance(document.getElementById('paymentModal'))
+            if (modal) modal.hide()
+            paymentStep.value = 1
+            clearConfirmationCode()
+            confirmationChallengeId.value = ''
+            form.payment_method = ''
         }
 
         //SweetAlert helper
@@ -321,13 +569,24 @@ const app = createApp({
             student,
             showPaymentForm,
             selectedExpense,
+            confirmationMessage,
             isSubmitting,
+            isRequestingCode,
+            isVerifyingCode,
+            isCodeVerified,
+            paymentStep,
+            confirmationDigits,
             form,
             formatCurrency,
             getExpenseTypes,
             getExpenseTypeName,
             getExpenseOptionName,
             loadPaymentForm,
+            requestConfirmationCode,
+            handleConfirmationCodeInput,
+            handleConfirmationCodeBackspace,
+            handleConfirmationCodePaste,
+            backToPaymentDetails,
             submitPayment,
             cancel
         }

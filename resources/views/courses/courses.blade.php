@@ -3,7 +3,7 @@
 @section('content')
   <!-- Hero -->
   <div class="bg-body-light">
-    <div class="content content-full">
+    <div class="content content-full" id="courses-app">
       <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
         <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Courses</h1>
         @can('create courses')
@@ -100,7 +100,7 @@
                                 @csrf
                                 @method('DELETE')
                                 <button class="dropdown-item text-danger delete-confirm"
-                                    onclick="return confirm('Are you sure you want to delete this course?');">
+                                    @click.prevent="confirmDelete">
                                     <i class="fa fa-trash me-2"></i> Delete
                                 </button>
                             </form>
@@ -120,20 +120,27 @@
 
 @endsection
 
-<script type="text/javascript">
-    $('.delete-confirm').on('click', function (e) {
-        e.preventDefault();
-        var form = $(this).parents('form');
-        swal({
-            title: 'Delete course',
-            text: 'Are you sure you want to delete course',
-            icon: 'warning',
-            buttons: ["Cancel", "Yes!"],
-        }).then(function(isConfirm){
-                if(isConfirm){
-                        form.submit();
-                }
-        });
-    });
+@push('scripts')
+<script>
+    createApp({
+        setup() {
+            const confirmDelete = (event) => {
+                const form = event.currentTarget.closest('form');
 
+                swal({
+                    title: 'Delete course',
+                    text: 'Are you sure you want to delete course',
+                    icon: 'warning',
+                    buttons: ['Cancel', 'Yes!'],
+                }).then((isConfirm) => {
+                    if (isConfirm) {
+                        form.submit();
+                    }
+                });
+            };
+
+            return { confirmDelete };
+        }
+    }).mount('#courses-app');
 </script>
+@endpush

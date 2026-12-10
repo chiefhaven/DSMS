@@ -1,28 +1,33 @@
 <script>
-    (function () {
-        const modal = document.getElementById('editStudentTrnModal');
-        const form = document.getElementById('editStudentTrnForm');
-        const video = document.getElementById('trnCameraVideo');
-        const canvas = document.getElementById('trnCameraCanvas');
-        const preview = document.getElementById('trnPicturePreview');
-        const placeholder = document.getElementById('trnCameraPlaceholder');
-        const openCameraButton = document.getElementById('startTrnCamera');
-        const captureButton = document.getElementById('captureTrnPicture');
-        const cameraError = document.getElementById('trnCameraError');
-        const pictureError = document.getElementById('trnPictureError');
-        const trnInput = document.getElementById('editStudentTrnInput');
-        const studentName = document.getElementById('editStudentTrnStudentName');
-        const studentId = document.getElementById('editStudentTrnStudentId');
-        const stepLabel = document.getElementById('trnStepLabel');
-        const stepOne = document.getElementById('trnStepOne');
-        const stepTwo = document.getElementById('trnStepTwo');
-        const nextStepButton = document.getElementById('trnStepNext');
-        const backStepButton = document.getElementById('trnStepBack');
-        const saveButton = document.getElementById('trnStepSave');
+    let trnCameraApp;
+    const unmountTrnCamera = () => trnCameraApp?.unmount();
+
+        trnCameraApp = Vue.createApp({
+            setup() {
+                const modal = document.getElementById('editStudentTrnModal');
+                const form = document.getElementById('editStudentTrnForm');
+                const video = document.getElementById('trnCameraVideo');
+                const canvas = document.getElementById('trnCameraCanvas');
+                const preview = document.getElementById('trnPicturePreview');
+                const placeholder = document.getElementById('trnCameraPlaceholder');
+                const openCameraButton = document.getElementById('startTrnCamera');
+                const captureButton = document.getElementById('captureTrnPicture');
+                const cameraError = document.getElementById('trnCameraError');
+                const pictureError = document.getElementById('trnPictureError');
+                const trnInput = document.getElementById('editStudentTrnInput');
+                const studentName = document.getElementById('editStudentTrnStudentName');
+                const studentId = document.getElementById('editStudentTrnStudentId');
+                const stepLabel = document.getElementById('trnStepLabel');
+                const stepOne = document.getElementById('trnStepOne');
+                const stepTwo = document.getElementById('trnStepTwo');
+                const nextStepButton = document.getElementById('trnStepNext');
+                const backStepButton = document.getElementById('trnStepBack');
+                const saveButton = document.getElementById('trnStepSave');
         let cameraStream = null;
         let capturedPicture = null;
         let previewObjectUrl = null;
         let cameraActive = false;
+        let isUnmounted = false;
 
         const hasPicture = () => Boolean(capturedPicture || preview.dataset.savedUrl);
         const updateSaveState = () => {
@@ -86,19 +91,29 @@
             stopCamera();
             updatePreview('');
             try {
-                cameraStream = await navigator.mediaDevices.getUserMedia({
+                const stream = await navigator.mediaDevices.getUserMedia({
                     video: { facingMode: { ideal: 'environment' } },
                     audio: false,
                 });
+                if (isUnmounted) {
+                    stream.getTracks().forEach((track) => track.stop());
+                    return;
+                }
+                cameraStream = stream;
                 cameraActive = true;
                 video.srcObject = cameraStream;
                 video.classList.remove('d-none');
                 placeholder.classList.add('d-none');
                 await video.play();
+                if (isUnmounted) {
+                    stopCamera();
+                    return;
+                }
                 captureButton.disabled = false;
                 captureButton.classList.remove('d-none');
                 openCameraButton.textContent = 'Retake photo';
             } catch (error) {
+                if (isUnmounted) return;
                 stopCamera();
                 updatePreview(previousPreview);
                 if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
@@ -133,19 +148,18 @@
             },
         };
 
-        nextStepButton.addEventListener('click', () => {
+        const onNextStep = () => {
             goToPictureStep();
-        });
+        };
 
-        backStepButton.addEventListener('click', () => {
+        const onBackStep = () => {
             stopCamera();
             updatePreview(capturedPicture ? previewObjectUrl : (preview.dataset.savedUrl || ''));
             setStep(1);
             trnInput.focus();
-        });
-        openCameraButton.addEventListener('click', startCamera);
+        };
 
-        captureButton.addEventListener('click', async () => {
+        const onCapture = async () => {
             if (!video.videoWidth || !video.videoHeight) {
                 cameraError.textContent = 'The camera is not ready yet. Please wait and try again.';
                 return;
@@ -162,6 +176,7 @@
 
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
             const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+            if (isUnmounted) return;
             if (!blob) {
                 cameraError.textContent = 'Unable to capture an image from the camera.';
                 return;
@@ -173,9 +188,9 @@
             updatePreview(previewObjectUrl);
             cameraError.textContent = '';
             stopCamera();
-        });
+        };
 
-        modal.addEventListener('show.bs.modal', (event) => {
+        const onModalShow = (event) => {
             const trigger = event.relatedTarget;
             stopCamera();
             clearCapturedPicture();
@@ -196,12 +211,50 @@
                 document.getElementById('editStudentTrnError').classList.remove('d-block');
                 updatePreview(trigger.dataset.trnPictureUrl || '', true);
             }
-        });
+        };
 
-        modal.addEventListener('hidden.bs.modal', () => {
+        const onModalHidden = () => {
             clearCapturedPicture();
             stopCamera();
             updatePreview(preview.dataset.savedUrl || '', true);
+        };
+
+        const modalAdapter = {
+            addListeners() {
+                modal.addEventListener('show.bs.modal', onModalShow);
+                modal.addEventListener('hidden.bs.modal', onModalHidden);
+            },
+            removeListeners() {
+                modal.removeEventListener('show.bs.modal', onModalShow);
+                modal.removeEventListener('hidden.bs.modal', onModalHidden);
+            },
+        };
+
+        Vue.onMounted(() => {
+            modalAdapter.addListeners();
+            nextStepButton.addEventListener('click', onNextStep);
+            backStepButton.addEventListener('click', onBackStep);
+            openCameraButton.addEventListener('click', startCamera);
+            captureButton.addEventListener('click', onCapture);
+            window.addEventListener('pagehide', unmountTrnCamera, { once: true });
         });
-    })();
+
+        Vue.onUnmounted(() => {
+            isUnmounted = true;
+            window.removeEventListener('pagehide', unmountTrnCamera);
+            modalAdapter.removeListeners();
+            nextStepButton.removeEventListener('click', onNextStep);
+            backStepButton.removeEventListener('click', onBackStep);
+            openCameraButton.removeEventListener('click', startCamera);
+            captureButton.removeEventListener('click', onCapture);
+            clearCapturedPicture();
+            stopCamera();
+        });
+
+        return () => null;
+            },
+        });
+
+        const trnCameraHost = document.createElement('div');
+        trnCameraApp.mount(trnCameraHost);
 </script>
