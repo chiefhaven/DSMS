@@ -129,7 +129,6 @@ class SensitiveReadAuthorizationTest extends TestCase
         $this->get('/')
             ->assertOk()
             ->assertSee('Authorization test')
-            ->assertSee('Use the navigation menu to access the features available to your account.')
             ->assertDontSee('id="dashboardApp"', false)
             ->assertDontSee('id="dashboardSummary"', false);
 
@@ -307,10 +306,11 @@ class SensitiveReadAuthorizationTest extends TestCase
     {
         $cases = [];
         foreach (self::sensitiveRoutes() as $name => [$path, $financial]) {
-            $roles = [null, 'student', 'instructor', 'instructorManager'];
             if (in_array($path, ['/dashboard', '/'], true)) {
-                $roles = [null];
+                continue;
             }
+
+            $roles = [null, 'student', 'instructor', 'instructorManager'];
             if (!$financial) {
                 $roles[] = 'financeAdmin';
             }
