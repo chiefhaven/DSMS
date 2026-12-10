@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\SystemActivityController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\InvoiceController;
@@ -46,6 +47,10 @@ Route::post('/', [HomeController::class,'index'])->middleware('auth')->name('das
 Route::get('/summaryData', [HomeController::class,'summaryData'])->middleware(['auth', 'permission:access management'])->name('summaryData');
 Route::get('/instructorSummaryData', [HomeController::class,'instructorSummaryData'])->middleware(['auth'])->name('instructorSummaryData');
 Route::get('/', [HomeController::class,'index'])->middleware('auth')->name('dashboard.home');
+Route::middleware(['auth', 'permission:access management'])->group(function () {
+    Route::get('/system-activities', [SystemActivityController::class, 'index'])->name('system-activities.index');
+    Route::get('/system-activities/data', [SystemActivityController::class, 'data'])->name('system-activities.data');
+});
 Route::get('/my-hrm', [InstructorController::class, 'myHrm'])->middleware('auth')->name('instructor.my-hrm');
 Route::post('/my-hrm/leave-requests', [LeaveRequestController::class, 'store'])->middleware('auth')->name('instructor.leave-requests.store');
 Route::post('/my-hrm/leave-requests/{leaveRequest}/cancel', [LeaveRequestController::class, 'cancel'])->middleware('auth')->name('instructor.leave-requests.cancel');

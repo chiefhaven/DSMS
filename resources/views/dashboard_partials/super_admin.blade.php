@@ -357,67 +357,6 @@
                 </div>
             </div>
 
-            {{-- System Activities --}}
-            <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
-                <div class="card-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
-                    <h6 class="card-title mb-0 fw-bold text-info">
-                        <i class="fa fa-history me-2"></i>
-                        System Activities
-                    </h6>
-                </div>
-
-                <div class="card-body p-0">
-                    <div class="table-responsive p-3">
-                        <table id="activitiesTable"
-                            class="table table-hover table-vcenter align-middle mb-0 fs-sm">
-                            <thead class="bg-light">
-                                <tr class="text-uppercase fs-xs text-muted tracking-wide">
-                                    <th style="width: 55%;">Activity</th>
-                                    <th style="min-width: 100px;">Performed By</th>
-                                    <th class="text-end" style="min-width: 200px;">Date &amp; Time</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($activities as $activity)
-                                    <tr>
-                                        <td>
-                                            {{ $activity->description }}
-                                        </td>
-                                        <td>
-                                            @php
-                                                $causer = $activity->causer;
-                                                $firstName = $causer?->administrator?->fname
-                                                    ?? $causer?->instructor?->fname
-                                                    ?? null;
-                                                $surname = $causer?->administrator?->sname
-                                                    ?? $causer?->instructor?->sname
-                                                    ?? null;
-                                            @endphp
-                                            <span class="fw-medium">
-                                                {{ trim(($firstName ?? '') . ' ' . ($surname ?? '')) ?: 'System' }}
-                                            </span>
-                                        </td>
-                                        <td class="text-end text-muted"
-                                            data-order="{{ $activity->created_at?->timestamp ?? 0 }}"
-                                            data-bs-toggle="tooltip"
-                                            title="{{ $activity->created_at?->diffForHumans() }}">
-                                            {{ $activity->created_at?->format('j M, Y - H:i:s') ?? '—' }}
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="3" class="text-center text-muted py-5">
-                                            <i class="fa fa-history fa-2x mb-3 d-block opacity-25"></i>
-                                            No activities found.
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
         </div>
     </div>
 
@@ -919,40 +858,6 @@
             onMounted(() => {
                 filterDashboard();
                 initializeDashboardTables();
-
-                if ($.fn.DataTable && $('#activitiesTable').length) {
-                    $('#activitiesTable').DataTable({
-                        order: [[2, 'desc']],
-                        scrollCollapse: true,
-                        scrollX: true,
-
-                        columnDefs: [
-                            {
-                                targets: 2,
-                                type: 'num',
-                                render: function (data, type, row, meta) {
-                                    if (type === 'sort' || type === 'type') {
-                                        const cell = meta.settings.aoData[meta.row]
-                                            .anCells[meta.col];
-
-                                        return Number(
-                                            $(cell).attr('data-order') || 0
-                                        );
-                                    }
-
-                                    return data;
-                                }
-                            },
-                            {
-                                targets: 0,
-                                orderable: false
-                            }
-                        ],
-
-                        pageLength: 10,
-                        autoWidth: false
-                    });
-                }
 
                 if (window.bootstrap?.Tooltip) {
                     document.querySelectorAll('[data-bs-toggle="tooltip"]')

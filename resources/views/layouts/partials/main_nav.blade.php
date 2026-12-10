@@ -17,7 +17,8 @@
         $isInvoicesActive = request()->is('invoices*');
         $isPaymentsActive = request()->is('payments*');
 
-        $isAttendancesMenuActive = request()->is('attendances*') || request()->is('bulk-attendances*');
+        $isSchedulesActive = request()->routeIs('schedules.*') || request()->is('schedules*');
+        $isAttendancesMenuActive = request()->is('attendances*') || request()->is('bulk-attendances*') || $isSchedulesActive;
         $isAllAttendancesActive = request()->is('attendances') || request()->is('attendances/*');
         $isBulkAttendancesActive = request()->is('bulk-attendances*');
 
@@ -48,11 +49,14 @@
         $isExpensePaymentsActive = request()->is('expense-payments*');
         $isExpenseTypesActive = request()->is('expense-types*');
 
-        $isUsersMenuActive = request()->is('administrators*') || request()->is('instructors*') || request()->is('roles*') || request()->is('login-attempts*');
+        $isUsersMenuActive = request()->is('administrators*') || request()->is('instructors*');
         $isAdministratorsActive = request()->is('administrators*');
         $isInstructorsActive = request()->is('instructors*');
         $isRolesActive = request()->is('roles*');
         $isLoginAttemptsActive = request()->is('login-attempts*');
+        $isSystemActivitiesActive = request()->is('system-activities*');
+        $isSettingsActive = request()->is('settings*');
+        $isSystemMenuActive = $isLoginAttemptsActive || $isSystemActivitiesActive || $isSettingsActive || $isRolesActive;
 
         $isHrmMenuActive = request()->is('hrm/*') || request()->routeIs('payroll.*') || request()->routeIs('hr-departments.*') || request()->routeIs('designations.*') || request()->routeIs('leaves.*') || request()->routeIs('hrm.settings');
         $isPayrollActive = request()->routeIs('payroll.*') || request()->is('hrm/payroll*');
@@ -62,8 +66,6 @@
         $isAnnouncementsMenuActive = request()->is('sms-templates*');
         $isSmsTemplatesActive = request()->is('sms-templates*');
 
-        $isSettingsActive = request()->is('settings*');
-        $isSchedulesActive = request()->routeIs('schedules.*') || request()->is('schedules*');
         $isScanAttendanceActive = request()->is('scanqrcode*') || request()->routeIs('attendances.scan*');
         $isMyHrmActive = request()->routeIs('instructor.my-hrm*') || request()->routeIs('instructor.leave-requests.*');
         $isKnowledgeActive = request()->is('knowledge*');
@@ -175,7 +177,7 @@
         @endcanany
 
         {{-- Attendances --}}
-        @if (auth()->user()->can('view attendances') || (auth()->user()->can('view bulk attendances') && auth()->user()->can('view students')))
+        @if (auth()->user()->can('view attendances') || (auth()->user()->can('view bulk attendances') && auth()->user()->can('view students')) || auth()->user()->can('view schedules'))
             <li class="nav-main-item {{ $isAttendancesMenuActive ? 'open' : '' }}">
                 <a class="nav-main-link nav-main-link-submenu {{ $isAttendancesMenuActive ? 'active' : '' }}" data-toggle="submenu" aria-haspopup="true" aria-expanded="{{ $isAttendancesMenuActive ? 'true' : 'false' }}" href="#">
                     <i class="nav-main-link-icon fa fa-user-clock"></i>
@@ -204,6 +206,13 @@
                     </li>
                     @endcan
                     @endcan
+                    @endcan
+                    @can('view schedules')
+                    <li class="nav-main-item">
+                        <a class="nav-main-link {{ $isSchedulesActive ? 'active' : '' }}" href="{{ route('schedules.index') }}">
+                            <span class="nav-main-link-name">Schedules</span>
+                        </a>
+                    </li>
                     @endcan
                 </ul>
             </li>
@@ -270,7 +279,7 @@
         @endif
 
         {{-- Users --}}
-        @canany(['view roles', 'view instructors', 'view administrators'])
+        @canany(['view instructors', 'view administrators'])
             <li class="nav-main-item {{ $isUsersMenuActive ? 'open' : '' }}">
                 <a class="nav-main-link nav-main-link-submenu {{ $isUsersMenuActive ? 'active' : '' }}" data-toggle="submenu" aria-haspopup="true" aria-expanded="{{ $isUsersMenuActive ? 'true' : 'false' }}" href="#">
                     <i class="nav-main-link-icon fa fa-users"></i>
@@ -279,18 +288,13 @@
                 <ul class="nav-main-submenu">
                     @can('view administrators')
                         <li class="nav-main-item"><a class="nav-main-link {{ $isAdministratorsActive ? 'active' : '' }}" href="{{ route('administrators.index') }}"><span class="nav-main-link-name">Administrators</span></a></li>
-                        <li class="nav-main-item"><a class="nav-main-link {{ $isLoginAttemptsActive ? 'active' : '' }}" href="{{ route('login-attempts.index') }}"><span class="nav-main-link-name">Login activity</span></a></li>
                     @endcan
                     @can('view instructors')
                         <li class="nav-main-item"><a class="nav-main-link {{ $isInstructorsActive ? 'active' : '' }}" href="{{ route('instructors.index') }}"><span class="nav-main-link-name">Instructors</span></a></li>
                     @endcan
-                    @can('view roles')
-                        <li class="nav-main-item"><a class="nav-main-link {{ $isRolesActive ? 'active' : '' }}" href="{{ route('roles.index') }}"><span class="nav-main-link-name">Roles &amp; permissions</span></a></li>
-                    @endcan
                 </ul>
             </li>
         @endcanany
-
         {{-- HRM --}}
         @if (auth()->user()->canAny(['view payroll', 'view hr departments', 'view designations', 'view leaves', 'manage leave types', 'review leave requests']))
             <li class="nav-main-item {{ $isHrmMenuActive ? 'open' : '' }}">
@@ -312,6 +316,14 @@
                     <li class="nav-main-item"><a class="nav-main-link {{ $isDesignationsActive ? 'active' : '' }}" href="{{ route('designations.index') }}"><span class="nav-main-link-name">Designations</span></a></li>
                     @endcan
                 </ul>
+            </li>
+        @endif
+        @if(auth()->user()->instructor_id || auth()->user()->administrator_id)
+            <li>
+                <a class="nav-main-link {{ $isMyHrmActive ? 'active' : '' }}" href="{{ route('instructor.my-hrm') }}" @if($isMyHrmActive) style="background-color: rgba(255,255,255,0.08);" @endif>
+                    <i class="nav-main-link-icon fa fa-id-badge"></i>
+                    <span class="nav-main-link-name">My HRM</span>
+                </a>
             </li>
         @endif
 
@@ -338,31 +350,32 @@
                     @can('view notification templates')
                     <li class="nav-main-item"><a class="nav-main-link {{ $isSmsTemplatesActive ? 'active' : '' }}" href="{{ url('/sms-templates') }}"><span class="nav-main-link-name">Templates</span></a></li>
                     @endcan
-                    @role($schoolPlaceholderRoles)
-                    <li class="nav-main-item"><a class="nav-main-link" href="{{ url('#') }}"><span class="nav-main-link-name">Configuration</span></a></li>
-                    @endrole
                 </ul>
             </li>
         @endif
 
-        {{-- Settings --}}
-        @can('view settings')
-            <li>
-                <a class="nav-main-link {{ $isSettingsActive ? 'active' : '' }}" href="{{ url('/settings') }}" @if($isSettingsActive) style="background-color: rgba(255,255,255,0.08);" @endif>
+        @canany(['view administrators', 'access management', 'view settings', 'view roles'])
+            <li class="nav-main-item {{ $isSystemMenuActive ? 'open' : '' }}">
+                <a class="nav-main-link nav-main-link-submenu {{ $isSystemMenuActive ? 'active' : '' }}" data-toggle="submenu" aria-haspopup="true" aria-expanded="{{ $isSystemMenuActive ? 'true' : 'false' }}" href="#">
                     <i class="nav-main-link-icon fa fa-cogs"></i>
-                    <span class="nav-main-link-name">Settings</span>
+                    <span class="nav-main-link-name">System</span>
                 </a>
+                <ul class="nav-main-submenu">
+                    @can('view settings')
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isSettingsActive ? 'active' : '' }}" href="{{ url('/settings') }}"><span class="nav-main-link-name">Settings</span></a></li>
+                    @endcan
+                    @can('view roles')
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isRolesActive ? 'active' : '' }}" href="{{ route('roles.index') }}"><span class="nav-main-link-name">Roles &amp; permissions</span></a></li>
+                    @endcan
+                    @can('view administrators')
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isLoginAttemptsActive ? 'active' : '' }}" href="{{ route('login-attempts.index') }}"><span class="nav-main-link-name">Login activity</span></a></li>
+                    @endcan
+                    @can('access management')
+                        <li class="nav-main-item"><a class="nav-main-link {{ $isSystemActivitiesActive ? 'active' : '' }}" href="{{ route('system-activities.index') }}"><span class="nav-main-link-name">System Activities</span></a></li>
+                    @endcan
+                </ul>
             </li>
-        @endcan
-
-        @can('view schedules')
-            <li>
-                <a class="nav-main-link {{ $isSchedulesActive ? 'active' : '' }}" href="{{ route('schedules.index') }}" @if($isSchedulesActive) style="background-color: rgba(255,255,255,0.08);" @endif>
-                    <i class="nav-main-link-icon fa fa-calendar-alt"></i>
-                    <span class="nav-main-link-name">Schedules</span>
-                </a>
-            </li>
-        @endcan
+        @endcanany
 
         {{-- Instructor Quick Tools --}}
         @role('instructor')
@@ -375,15 +388,6 @@
             </li>
             @endcan
         @endrole
-
-        @if(auth()->user()->instructor_id || auth()->user()->administrator_id)
-            <li>
-                <a class="nav-main-link {{ $isMyHrmActive ? 'active' : '' }}" href="{{ route('instructor.my-hrm') }}" @if($isMyHrmActive) style="background-color: rgba(255,255,255,0.08);" @endif>
-                    <i class="nav-main-link-icon fa fa-id-badge"></i>
-                    <span class="nav-main-link-name">My HRM</span>
-                </a>
-            </li>
-        @endif
 
         @role('instructor')
             @can('record vehicle locations')
