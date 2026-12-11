@@ -7,6 +7,7 @@ use App\Notifications\Channels\SmsChannel;
 use Illuminate\Http\Client\Request;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Tests\TestCase;
 
 class SmsChannelTest extends TestCase
@@ -41,6 +42,14 @@ class SmsChannelTest extends TestCase
         $this->sendSmsTo('+1 (212) 555-0100');
 
         Http::assertSent(fn (Request $request) => $request['recipient'] === '12125550100');
+    }
+
+    public function test_failed_provider_response_throws_so_queued_delivery_can_retry(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+
+        $this->expectException(RuntimeException::class);
+        $this->sendSmsTo('0999 123 456');
     }
 
     private function sendSmsTo(string $phoneNumber): void

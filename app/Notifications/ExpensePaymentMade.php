@@ -2,17 +2,12 @@
 
 namespace App\Notifications;
 
-use Illuminate\Notifications\Notification;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeEncrypted;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use App\Notifications\Channels\SmsChannel;
 use App\Http\Controllers\havenUtils as ControllersHavenUtils;
 
-class ExpensePaymentMade extends Notification implements ShouldQueue, ShouldBeEncrypted
+class ExpensePaymentMade extends QueuedNotification
 {
-    use Queueable;
 
     protected $student;
     protected $expense;

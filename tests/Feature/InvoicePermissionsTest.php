@@ -7,6 +7,7 @@ use App\Models\Administrator;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Student;
+use App\Jobs\SendSmsMessage;
 use App\Notifications\StudentAccountSetup;
 use App\Notifications\InvoiceWorkflowNotification;
 use App\Notifications\InvoiceCreatorStatusNotification;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Http\UploadedFile;
 use Spatie\Permission\Models\Permission;
@@ -438,7 +440,7 @@ class InvoicePermissionsTest extends TestCase
         });
     }
 
-    public function test_first_enrollment_sends_a_working_setup_link_without_resetting_existing_password(): void
+    public function test_first_enrollment_queues_a_working_setup_link_without_resetting_existing_password(): void
     {
         $this->prepareEnrollment();
         $data = ['student' => self::STUDENT, 'course' => 'Driving', 'discount' => 0, 'paid_amount' => 0];
@@ -476,12 +478,12 @@ class InvoicePermissionsTest extends TestCase
             return str_contains(implode(' ', $mail->introLines), $user->email);
         });
         $this->assertStringStartsWith('https://school.example/reset-password/', $url);
-        Http::assertSent(function ($request) use ($url, $user) {
-            return $request->url() === 'https://sms.example/sms/send'
-                && $request['recipient'] === '265991234567'
-                && str_contains($request['message'], $user->email)
-                && str_contains($request['message'], $url);
+        Queue::assertPushed(SendSmsMessage::class, function (SendSmsMessage $job) use ($url, $user): bool {
+            return $job->destination === '265991234567'
+                && str_contains($job->message, $user->email)
+                && str_contains($job->message, $url);
         });
+        Http::assertNothingSent();
         $token = basename(parse_url($url, PHP_URL_PATH));
         $this->assertTrue(Password::broker()->tokenExists($user, $token));
 
@@ -489,7 +491,7 @@ class InvoicePermissionsTest extends TestCase
         $this->authenticate(Role::findByName('enrollment-clerk', 'web'));
         $this->post('/store-invoice', $data)->assertRedirect();
         Notification::assertSentToTimes($user, StudentAccountSetup::class, 1);
-        Http::assertSentCount(1);
+        Http::assertNothingSent();
         $this->assertTrue(Password::broker()->tokenExists($user, $token));
 
         auth()->logout();
@@ -510,7 +512,7 @@ class InvoicePermissionsTest extends TestCase
         });
     }
 
-    public function test_enrollment_warns_when_text_fails_but_still_sends_email(): void
+    public function test_enrollment_queues_text_without_waiting_for_provider_delivery(): void
     {
         $this->prepareEnrollment(500);
         $this->post('/store-invoice', [
@@ -526,10 +528,12 @@ class InvoicePermissionsTest extends TestCase
         $this->authenticate($approverRole);
         $response = $this->patch(route('invoices.approve', $invoice))->assertRedirect();
         $alert = json_decode($response->getSession()->get('alert.config'), true);
-        $this->assertSame('warning', $alert['icon']);
-        $this->assertStringContainsString('could not be sent by text', $alert['title']);
+        $this->assertSame('success', $alert['icon']);
+        $this->assertStringNotContainsString('could not be sent by text', $alert['title']);
         $student = Student::findOrFail(self::STUDENT);
         Notification::assertSentTo($student->user, StudentAccountSetup::class);
+        Queue::assertPushed(SendSmsMessage::class);
+        Http::assertNothingSent();
         $this->assertTrue(Hash::check('existing-password', $student->user->password));
     }
 
@@ -803,7 +807,8 @@ class InvoicePermissionsTest extends TestCase
         $student = Student::findOrFail(self::STUDENT);
         $this->assertSame(['email'], app(StudentAccountSetupDelivery::class)->send($student));
         Notification::assertNotSentTo($student->user, StudentAccountSetup::class);
-        Http::assertSentCount(1);
+        Queue::assertPushed(SendSmsMessage::class);
+        Http::assertNothingSent();
     }
 
     private function prepareEnrollment(int $smsStatus = 200): void
@@ -816,6 +821,7 @@ class InvoicePermissionsTest extends TestCase
             'mail.default' => 'smtp',
         ]);
         Notification::fake();
+        Queue::fake();
         Http::fake(['*' => Http::response([], $smsStatus)]);
         Schema::table('courses', fn (Blueprint $table) => $table->decimal('price')->default(0));
         Schema::table('students', function (Blueprint $table) {

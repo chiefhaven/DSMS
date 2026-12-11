@@ -5,11 +5,10 @@ use Illuminate\Cache\RateLimiter;
 
 use App\Models\User;
 use App\Models\LoginAttempt;
+use App\Jobs\SendSmsMessage;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
-use App\Http\Controllers\NotificationController;
 use App\Models\Student;
-use App\Notifications\Channels\SmsChannel;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -305,12 +304,13 @@ class AuthController extends Controller
 
 
         //Send SMS
-        $sms = new NotificationController();
-        $sms->sendSMS("Your OTP is: {$otp->password}", $student->phone);
+        SendSmsMessage::dispatch("Your OTP is: {$otp->password}", $student->phone)
+            ->onConnection('database')
+            ->afterCommit();
 
         return response()->json([
             'status' => 'success',
-            'message' => 'OTP sent successfully'
+            'message' => 'OTP sent successfully.'
         ]);
     }
 

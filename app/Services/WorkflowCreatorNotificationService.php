@@ -52,9 +52,9 @@ class WorkflowCreatorNotificationService
                 return;
             }
 
-            $creator->notifyNow($notification, ['database']);
+            $creator->notify($notification);
         } catch (Throwable $exception) {
-            Log::warning('Workflow status notification could not be delivered.', $context + [
+            Log::warning('Workflow status notification could not be queued.', $context + [
                 'creator_id' => $creatorId,
                 'error' => $exception->getMessage(),
             ]);

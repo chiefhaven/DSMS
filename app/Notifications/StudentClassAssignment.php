@@ -3,14 +3,10 @@
 namespace App\Notifications;
 
 use App\Notifications\Channels\SmsChannel;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class StudentClassAssignment extends Notification implements ShouldQueue
+class StudentClassAssignment extends QueuedNotification
 {
-    use Queueable;
 
     protected $classRoom;
     protected $student;

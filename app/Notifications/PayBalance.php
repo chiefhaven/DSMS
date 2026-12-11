@@ -2,14 +2,10 @@
 
 namespace App\Notifications;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class PayBalance extends Notification
+class PayBalance extends QueuedNotification
 {
-    use Queueable;
 
     /**
      * Create a new notification instance.

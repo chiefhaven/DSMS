@@ -3,9 +3,8 @@
 namespace App\Notifications;
 
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class StudentTicketNotification extends Notification
+class StudentTicketNotification extends QueuedNotification
 {
     public function __construct(
         private string $title,

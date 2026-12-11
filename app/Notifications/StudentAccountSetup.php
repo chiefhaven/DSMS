@@ -3,9 +3,8 @@
 namespace App\Notifications;
 
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class StudentAccountSetup extends Notification
+class StudentAccountSetup extends QueuedNotification
 {
     public function __construct(private string $url, private int $expiresIn)
     {

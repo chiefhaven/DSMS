@@ -34,7 +34,7 @@ class NotifyFleetDues extends Command
                     });
             })
             ->get();
-        $sent = 0;
+        $queued = 0;
 
         foreach ($fleets as $fleet) {
             $dueItems = $this->dueItems($fleet, $today, $dueThrough);
@@ -50,13 +50,13 @@ class NotifyFleetDues extends Command
             foreach ($recipients as $recipient) {
                 foreach ($dueItems as $dueType => $dueItem) {
                     if ($notifications->notify($fleet, $recipient, $dueType, $dueItem, $notificationDate)) {
-                        $sent++;
+                        $queued++;
                     }
                 }
             }
         }
 
-        $this->info("Fleet due notifications sent: {$sent}");
+        $this->info("Fleet due notifications queued: {$queued}");
 
         return self::SUCCESS;
     }

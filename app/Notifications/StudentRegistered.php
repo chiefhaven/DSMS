@@ -3,14 +3,10 @@
 namespace App\Notifications;
 
 use Carbon\Carbon;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class StudentRegistered extends Notification
+class StudentRegistered extends QueuedNotification
 {
-    use Queueable;
 
     protected $student;
     protected $admin;

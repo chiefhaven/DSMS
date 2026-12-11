@@ -3,14 +3,10 @@
 namespace App\Notifications;
 
 use Carbon\Carbon;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class ExpenseApproved extends Notification
+class ExpenseApproved extends QueuedNotification
 {
-    use Queueable;
 
     protected $expense;
     protected $admin;
@@ -26,7 +22,6 @@ class ExpenseApproved extends Notification
         $this->expense = $expense;
         $this->admin = $admin;
         $this->formattedDate = Carbon::createFromFormat('d/m/Y', $this->expense->group)->format('d F, Y');
-
 
     }
 

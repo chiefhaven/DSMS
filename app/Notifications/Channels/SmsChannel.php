@@ -4,6 +4,8 @@ namespace App\Notifications\Channels;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
 
 class SmsChannel
 {
@@ -43,29 +45,32 @@ class SmsChannel
                 'sender_id'  => config('services.smsApi.from'),
                 'recipient'  => $phoneNumber,
             ]);
-
-            if ($response->successful()) {
-                Log::info('SMS sent successfully.', [
-                    'notifiable_id' => $notifiable->getKey(),
-                    'phone'         => $phoneNumber,
-                    'response'      => $response->body(),
-                ]);
-            } else {
-                Log::error('SMS dispatch failed.', [
-                    'notifiable_id' => $notifiable->getKey(),
-                    'phone'         => $phoneNumber,
-                    'status'        => $response->status(),
-                    'response'      => $response->body(),
-                ]);
-            }
-
-        } catch (\Exception $e) {
+        } catch (Throwable $e) {
             Log::error('SMS exception during dispatch.', [
                 'notifiable_id' => $notifiable->getKey(),
                 'phone'         => $phoneNumber,
                 'error'         => $e->getMessage(),
             ]);
+
+            throw $e;
         }
+
+        if (!$response->successful()) {
+            Log::error('SMS dispatch failed.', [
+                'notifiable_id' => $notifiable->getKey(),
+                'phone'         => $phoneNumber,
+                'status'        => $response->status(),
+                'response'      => $response->body(),
+            ]);
+
+            throw new RuntimeException('SMS delivery was not accepted.');
+        }
+
+        Log::info('SMS sent successfully.', [
+            'notifiable_id' => $notifiable->getKey(),
+            'phone'         => $phoneNumber,
+            'response'      => $response->body(),
+        ]);
     }
 
     private function normalizePhoneNumber(mixed $phoneNumber): ?string

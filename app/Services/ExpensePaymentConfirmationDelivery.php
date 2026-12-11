@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Jobs\SendExpensePaymentConfirmationCode;
 use App\Models\Student;
 use App\Notifications\ExpensePaymentConfirmationCode;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
@@ -33,7 +35,18 @@ class ExpensePaymentConfirmationDelivery
         }
     }
 
-    public function send(Student $student, string $code, int $expiresInMinutes): void
+    public function queue(Student $student, string $code, int $expiresInMinutes): void
+    {
+        $this->validateRecipients($student);
+
+        SendExpensePaymentConfirmationCode::dispatch(
+            (string) $student->getKey(),
+            $code,
+            $expiresInMinutes
+        )->onConnection('database')->afterCommit();
+    }
+
+    public function deliverNow(Student $student, string $code, int $expiresInMinutes): void
     {
         $this->validateRecipients($student);
         $user = $student->user;
@@ -42,7 +55,7 @@ class ExpensePaymentConfirmationDelivery
         $failures = [];
 
         try {
-            $user->notify(new ExpensePaymentConfirmationCode($code, $expiresInMinutes));
+            Notification::sendNow($user, new ExpensePaymentConfirmationCode($code, $expiresInMinutes), ['mail']);
         } catch (Throwable $exception) {
             Log::error('Expense payment confirmation email failed.', [
                 'student_id' => $student->id,

@@ -3,9 +3,8 @@
 namespace App\Notifications;
 
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class FleetDueNotification extends Notification
+class FleetDueNotification extends QueuedNotification
 {
     public function __construct(
         private int $fleetId,

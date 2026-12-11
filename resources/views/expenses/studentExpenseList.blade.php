@@ -422,9 +422,7 @@ const app = createApp({
                 )
 
                 confirmationChallengeId.value = response.data.challenge_id
-                confirmationMessage.value = response.data.queued_for_retry
-                    ? `Confirmation code queued for retry to student... ${confirmationRecipient}`
-                    : `Confirmation code sent to student... ${confirmationRecipient}`
+                confirmationMessage.value = `Confirmation code sent to student... ${confirmationRecipient}`
                 clearConfirmationCode()
                 form.payment_method = ''
                 paymentStep.value = 2

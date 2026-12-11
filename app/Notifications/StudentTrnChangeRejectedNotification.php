@@ -4,9 +4,8 @@ namespace App\Notifications;
 
 use App\Models\Student;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class StudentTrnChangeRejectedNotification extends Notification
+class StudentTrnChangeRejectedNotification extends QueuedNotification
 {
     public function __construct(private Student $student)
     {

@@ -5,9 +5,8 @@ namespace App\Notifications;
 use App\Models\Payroll;
 use App\Models\PayrollGroup;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class PayrollApprovedEmployeeNotification extends Notification
+class PayrollApprovedEmployeeNotification extends QueuedNotification
 {
     public function __construct(
         private ?PayrollGroup $payrollGroup = null,

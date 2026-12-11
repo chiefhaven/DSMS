@@ -4,14 +4,10 @@ namespace App\Notifications;
 
 use App\Models\MaltisLessonRecord;
 use App\Notifications\Channels\SmsChannel;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class MaltisLessonApproved extends Notification implements ShouldQueue
+class MaltisLessonApproved extends QueuedNotification
 {
-    use Queueable;
 
     private string $recordId;
     private string $studentId;

@@ -31,7 +31,7 @@ class SendExpensePaymentConfirmationCode implements ShouldQueue, ShouldBeEncrypt
     public function handle(ExpensePaymentConfirmationDelivery $delivery): void
     {
         $student = Student::with('user')->findOrFail($this->studentId);
-        $delivery->send($student, $this->code, $this->expiresInMinutes);
+        $delivery->deliverNow($student, $this->code, $this->expiresInMinutes);
     }
 
     public function failed(Throwable $exception): void

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendSmsMessage;
 use GuzzleHttp\Client;
 use RealRashid\SweetAlert\Facades\Alert;
 use App\Models\Student;
@@ -458,14 +459,10 @@ class NotificationController extends Controller
             $smsBody = str_replace('{' . strtoupper($key) . '}', $value, $smsBody);
         }
 
-        $response = $this->sendSMS($smsBody, $student->phone);
-
-        if (isset($response['statusCode']) && $response['statusCode'] == 200) {
-            Alert::toast($response['message'] ?? 'SMS sent successfully', 'success');
-        } else {
-            $errorMessage = $response['message'] ?? 'Failed to send SMS';
-            Alert::toast($errorMessage, 'error');
-        }
+        SendSmsMessage::dispatch($smsBody, $student->phone)
+            ->onConnection('database')
+            ->afterCommit();
+        Alert::toast('SMS sent successfully', 'success');
 
         return back();
     }
@@ -568,10 +565,10 @@ class NotificationController extends Controller
             $body = str_replace('{' . strtoupper($key) . '}', (string) $value, $body);
         }
 
-        $response = $this->sendSMS($body, $destination);
-
-        $status = $response['statusCode'] == '200' ? 'success' : 'error';
-        Alert::toast($response['message'], $status);
+        SendSmsMessage::dispatch($body, $destination)
+            ->onConnection('database')
+            ->afterCommit();
+        Alert::toast('SMS sent successfully', 'success');
 
         return back();
     }

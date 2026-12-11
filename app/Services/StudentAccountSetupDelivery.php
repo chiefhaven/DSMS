@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
+use App\Jobs\SendSmsMessage;
 use App\Models\Student;
 use App\Notifications\StudentAccountSetup;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use RuntimeException;
@@ -44,7 +44,7 @@ class StudentAccountSetupDelivery
             }
             $user->notify(new StudentAccountSetup($url, (int) config('auth.passwords.users.expire')));
         } catch (Throwable $exception) {
-            Log::error('Student account setup email failed.', [
+            Log::error('Student account setup email could not be queued.', [
                 'student_id' => $student->id, 'exception' => get_class($exception),
             ]);
             $failed[] = 'email';
@@ -61,22 +61,13 @@ class StudentAccountSetupDelivery
             if (!config('services.smsApi.url') || !config('services.smsApi.token') || !config('services.smsApi.from')) {
                 throw new RuntimeException('SMS delivery is not configured.');
             }
-            $response = Http::withoutRedirecting()->withHeaders([
-                'Authorization' => config('services.smsApi.token'),
-                'Accept' => 'application/json',
-                'Content-Type' => 'application/json',
-            ])->post(rtrim(config('services.smsApi.url'), '/').'/sms/send', [
-                'message' => 'Student portal login: '.$user->email.'. Set your password (expires in '.
+            SendSmsMessage::dispatch(
+                'Student portal login: '.$user->email.'. Set your password (expires in '.
                     config('auth.passwords.users.expire').' minutes): '.$url,
-                'type' => 'plain',
-                'sender_id' => config('services.smsApi.from'),
-                'recipient' => $phone,
-            ]);
-            if (!$response->successful()) {
-                throw new RuntimeException('SMS delivery was not accepted.');
-            }
+                $phone
+            )->onConnection('database')->afterCommit();
         } catch (Throwable $exception) {
-            Log::error('Student account setup text failed.', [
+            Log::error('Student account setup text could not be queued.', [
                 'student_id' => $student->id, 'exception' => get_class($exception),
             ]);
             $failed[] = 'text';

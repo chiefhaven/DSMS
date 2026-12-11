@@ -2,14 +2,10 @@
 
 namespace App\Notifications;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class InstructorAssignedFleet extends Notification
+class InstructorAssignedFleet extends QueuedNotification
 {
-    use Queueable;
 
     /**
      * Create a new notification instance.

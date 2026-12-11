@@ -3,9 +3,8 @@
 namespace App\Notifications;
 
 use App\Models\Payment;
-use Illuminate\Notifications\Notification;
 
-class PaymentWorkflowNotification extends Notification
+class PaymentWorkflowNotification extends QueuedNotification
 {
     public const REVIEW = 'review';
     public const APPROVAL = 'approval';

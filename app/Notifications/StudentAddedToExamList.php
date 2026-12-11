@@ -7,14 +7,11 @@ use App\Models\ExpenseTypeOption;
 use App\Notifications\Channels\SmsChannel;
 use Carbon\Carbon;
 use Database\Seeders\expenseTypeOptions;
-use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 
-class StudentAddedToExamList extends Notification
+class StudentAddedToExamList extends QueuedNotification
 {
-    use Queueable;
 
     protected $student;
     protected $expense;

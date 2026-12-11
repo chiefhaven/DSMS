@@ -220,9 +220,9 @@ class ExpensePaymentController extends Controller
         $queuedForRetry = false;
 
         try {
-            $delivery->send($student, $code, self::CONFIRMATION_CODE_MINUTES);
+            $delivery->queue($student, $code, self::CONFIRMATION_CODE_MINUTES);
         } catch (RuntimeException $exception) {
-            Log::warning('Direct expense payment confirmation delivery failed; queuing a retry.', [
+            Log::warning('Expense payment confirmation job could not be queued; retrying once.', [
                 'student_id' => $studentId,
                 'expense_id' => $expenseId,
                 'exception' => get_class($exception),
@@ -264,12 +264,11 @@ class ExpensePaymentController extends Controller
         }
 
         return response()->json([
-            'message' => $queuedForRetry
-                ? 'Confirmation code queued for retry.'
-                : 'Code has been sent.',
+            'message' => 'Confirmation code sent successfully.',
             'challenge_id' => $challengeId,
             'expires_in_minutes' => self::CONFIRMATION_CODE_MINUTES,
             'queued_for_retry' => $queuedForRetry,
+            'queued_for_delivery' => true,
         ], 202);
     }
 

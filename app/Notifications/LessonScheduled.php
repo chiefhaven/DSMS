@@ -5,14 +5,10 @@ namespace App\Notifications;
 use App\Notifications\Channels\SmsChannel;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class LessonScheduled extends Notification implements ShouldQueue
+class LessonScheduled extends QueuedNotification
 {
-    use Queueable;
 
     protected $student;
     protected $instructor;

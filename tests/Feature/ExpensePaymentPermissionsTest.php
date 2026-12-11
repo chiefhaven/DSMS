@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Http\Controllers\ExpenseController;
 use App\Jobs\SendExpensePaymentConfirmationCode as SendPaymentConfirmationCode;
 use App\Notifications\ExpensePaymentMade;
-use App\Notifications\ExpensePaymentConfirmationCode;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Schema\Blueprint;
@@ -121,7 +120,7 @@ class ExpensePaymentPermissionsTest extends TestCase
         $this->assertDatabaseHas('expense_student', ['student_id' => 'student', 'paid' => 0, 'balance' => 25, 'status' => 0]);
     }
 
-    public function test_payment_requires_the_delivered_confirmation_code_and_consumes_it_once(): void
+    public function test_payment_confirmation_code_is_queued_and_consumed_once(): void
     {
         $role = Role::create(['name' => 'payment-confirmation-clerk', 'guard_name' => 'web']);
         $role->givePermissionTo('record expense payments');
@@ -136,30 +135,23 @@ class ExpensePaymentPermissionsTest extends TestCase
             'amount' => 25,
         ])->assertAccepted()
             ->assertJsonMissingPath('code')
-            ->assertJsonPath('message', 'Code has been sent.')
+            ->assertJsonPath('message', 'Confirmation code sent successfully.')
+            ->assertJsonPath('queued_for_delivery', true)
             ->assertJsonPath('queued_for_retry', false);
 
         $challengeId = $response->json('challenge_id');
         $this->assertSame(10, $response->json('expires_in_minutes'));
-        Queue::assertNothingPushed();
+        $queuedJob = null;
+        Queue::assertPushed(SendPaymentConfirmationCode::class, function ($job) use (&$queuedJob): bool {
+            $queuedJob = $job;
 
-        $code = null;
-        Notification::assertSentTo(
-            User::where('email', 'student@example.test')->first(),
-            ExpensePaymentConfirmationCode::class,
-            function ($notification, $channels) use (&$code) {
-                $code = $notification->code;
-
-                return $channels === ['mail'];
-            }
-        );
+            return $job->connection === 'database';
+        });
+        $code = $queuedJob->code;
         $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
         $this->assertStringNotContainsString($code, $response->getContent());
-        Http::assertSent(function ($request) use ($code) {
-            return $request['recipient'] === '265991234567'
-                && $request->hasHeader('Authorization', 'Bearer test-token')
-                && str_contains($request['message'], $code);
-        });
+        Notification::assertNothingSent();
+        Http::assertNothingSent();
 
         $verificationPayload = [
             'amount' => 25,
@@ -236,7 +228,7 @@ class ExpensePaymentPermissionsTest extends TestCase
             ->assertOk();
     }
 
-    public function test_payment_confirmation_queues_a_retry_after_direct_delivery_fails(): void
+    public function test_payment_confirmation_is_queued_without_waiting_for_delivery(): void
     {
         $role = Role::create(['name' => 'payment-retry-clerk', 'guard_name' => 'web']);
         $role->givePermissionTo('record expense payments');
@@ -250,14 +242,15 @@ class ExpensePaymentPermissionsTest extends TestCase
         $this->postJson('/api/studentExpensePayment/payment-student/payment-expense/request-code', [
             'amount' => 25,
         ])->assertAccepted()
-            ->assertJsonPath('message', 'Confirmation code queued for retry.')
-            ->assertJsonPath('queued_for_retry', true)
+            ->assertJsonPath('message', 'Confirmation code sent successfully.')
+            ->assertJsonPath('queued_for_delivery', true)
+            ->assertJsonPath('queued_for_retry', false)
             ->assertJsonMissingPath('code');
 
         Queue::assertPushed(SendPaymentConfirmationCode::class, function ($job) {
             return $job->connection === 'database';
         });
-        Http::assertSentCount(1);
+        Http::assertNothingSent();
     }
 
     public function test_other_users_cannot_download_a_students_expense_receipt(): void
