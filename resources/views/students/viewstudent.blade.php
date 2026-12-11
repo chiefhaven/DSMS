@@ -138,6 +138,13 @@
 @endphp
 <!-- Hero -->
 <div class=""  id="student">
+    @can('assign students')
+        @if($student->invoice?->status === 'approved' && $student->course_id !== null)
+            @include('students.partials.assignCarModal')
+            @include('students.partials.assignClassRoomModal')
+        @endif
+    @endcan
+
     @can('record fee payments')
         @if (isset($student->invoice))
             <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
@@ -656,12 +663,6 @@
     </div>
     </div>
 
-    @can('assign students')
-        @if($student->invoice?->status === 'approved' && $student->course_id !== null)
-            @include('students.partials.assignCarModal')
-            @include('students.partials.assignClassRoomModal')
-        @endif
-    @endcan
 </div>
 
 @can('change student status')

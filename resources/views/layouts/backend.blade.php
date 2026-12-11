@@ -102,6 +102,7 @@
   <script>
     window.Laravel = {!! json_encode(['csrfToken' => csrf_token()]) !!};
   </script>
+  <script src="{{ asset('js/dashmix.app.js') }}"></script>
 </head>
 
 <body>
@@ -317,9 +318,6 @@
     <!-- END Footer -->
   </div>
   <!-- END Page Container -->
-
-  <!-- Dashmix Core JS -->
-  <script src="{{ asset('js/dashmix.app.js') }}"></script>
 
   <!-- Laravel Original JS -->
   <!-- <script src="{{ asset('/js/laravel.app.js') }}"></script> -->
