@@ -22,7 +22,6 @@
 <div class="bg-body-light">
   <div class="content content-full">
     <div>
-      <a class="fs-sm text-muted" href="{{ route('fleet.index') }}"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to fleet</a>
       <div class="d-flex align-items-center gap-2">
         <h1 class="fs-3 fw-semibold mt-2 mb-1 flex-grow-1">{{ $fleet->car_brand_model }}</h1>
         @can('edit fleet')

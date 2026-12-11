@@ -24,13 +24,6 @@
     ];
 @endphp
 
-<div class="bg-body-light">
-    <div class="content content-full">
-        <a class="text-muted fs-sm" href="{{ route('fleet.index') }}"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to fleet</a>
-        <h1 class="fs-3 fw-semibold mt-2 mb-0">{{ $editing ? 'Editing '.$fleet->car_brand_model : 'Add vehicle' }}</h1>
-    </div>
-</div>
-
 <div class="content content-full">
     @if (session('message'))
         <div class="alert alert-success" role="status">{{ session('message') }}</div>

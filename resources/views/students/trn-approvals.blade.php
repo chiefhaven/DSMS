@@ -5,9 +5,6 @@
         <div class="content content-full">
             <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
                 <div>
-                    <a class="fs-sm text-muted" href="{{ route('students.index') }}">
-                        <i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to students
-                    </a>
                     <h1 class="fs-3 fw-semibold mt-2 mb-1">TRN approvals</h1>
                 </div>
             </div>

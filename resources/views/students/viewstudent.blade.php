@@ -222,7 +222,6 @@
     <div class="bg-body-light">
         <div class="content content-full">
             <div>
-                <a class="fs-sm text-muted" href="{{ url('/students') }}"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Back to students</a>
                 <div class="d-flex align-items-center gap-2">
                     <h1 class="fs-4 fw-semibold mt-2 mb-1 flex-grow-1">{{$student->fname}} {{$student->mname}} {{$student->sname}}</h1>
                     <x-actions-dropdown class="flex-shrink-0">

@@ -61,9 +61,6 @@
 <div class="bg-body-light">
     <div class="content content-full py-4">
         <div>
-            <a class="small text-muted text-decoration-none" href="{{ route('invoices.index') }}">
-                <i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to invoices
-            </a>
             <div class="d-flex align-items-center gap-2 mt-2">
                 <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
                     <h1 class="h3 fw-semibold mb-0">Invoice {{ $invoice->invoice_number }}</h1>
