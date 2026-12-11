@@ -1,6 +1,8 @@
 <?php
 namespace App\Notifications\Channels;
 
+use App\Services\StudentNotificationTemplateCatalog;
+use App\Services\StudentNotificationTemplateService;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -18,6 +20,14 @@ class SmsChannel
         }
 
         $message = $notification->toSms($notifiable);
+        $templateType = StudentNotificationTemplateCatalog::smsKeyFor($notification);
+        if ($templateType !== null) {
+            $variables = method_exists($notification, 'smsTemplateData')
+                ? $notification->smsTemplateData()
+                : [];
+            $message = app(StudentNotificationTemplateService::class)
+                ->renderSms($templateType, $message, $variables);
+        }
 
         // Flexible phone resolution — works for User, Student, or any notifiable
         $phoneNumber = $this->normalizePhoneNumber($notifiable->phone

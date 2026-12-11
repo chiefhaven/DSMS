@@ -91,6 +91,25 @@ class StudentClassAssignment extends QueuedNotification
 
     }
 
+    public function smsTemplateData(): array
+    {
+        return [
+            'STUDENT_FIRST_NAME' => $this->student['fname'] ?? '',
+            'STUDENT_MIDDLE_NAME' => $this->student['mname'] ?? '',
+            'STUDENT_SIR_NAME' => $this->student['sname'] ?? '',
+            'CLASSROOM_NAME' => $this->classRoom['name'] ?? '',
+            'INSTRUCTOR_FIRST_NAME' => $this->instructor['fname'] ?? '',
+            'INSTRUCTOR_SIR_NAME' => $this->instructor['sname'] ?: 'Instructor',
+            'INSTRUCTOR_PHONE' => $this->instructor['phone'] ?? '+265',
+            'DASHBOARD_URL' => url('/dashboard'),
+        ];
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return $this->smsTemplateData();
+    }
+
     /**
      * Get the database representation of the notification.
      *

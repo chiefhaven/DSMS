@@ -61,9 +61,18 @@ class StudentAccountSetupDelivery
             if (!config('services.smsApi.url') || !config('services.smsApi.token') || !config('services.smsApi.from')) {
                 throw new RuntimeException('SMS delivery is not configured.');
             }
+            $expiresIn = (int) config('auth.passwords.users.expire');
+            $message = app(StudentNotificationTemplateService::class)->renderSms(
+                'student_account_setup',
+                'Student portal login: '.$user->email.'. Set your password (expires in '.$expiresIn.' minutes): '.$url,
+                [
+                    'EMAIL' => $user->email,
+                    'EXPIRES_IN_MINUTES' => $expiresIn,
+                    'URL' => $url,
+                ]
+            );
             SendSmsMessage::dispatch(
-                'Student portal login: '.$user->email.'. Set your password (expires in '.
-                    config('auth.passwords.users.expire').' minutes): '.$url,
+                $message,
                 $phone
             )->onConnection('database')->afterCommit();
         } catch (Throwable $exception) {

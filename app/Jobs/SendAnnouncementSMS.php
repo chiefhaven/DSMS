@@ -6,6 +6,7 @@ use App\Models\Student;
 use App\Http\Controllers\NotificationController;
 use App\Models\SmsReport;
 use App\Notifications\SmsFailedNotification;
+use App\Services\StudentNotificationTemplateService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -45,11 +46,9 @@ class SendAnnouncementSMS implements ShouldQueue
             'BALANCE'    => optional($this->student->invoice)->invoice_balance ?? '',
         ];
 
-        $sms = $this->body;
-
-        foreach ($variables as $key => $value) {
-            $sms = str_replace('{' . $key . '}', $value, $sms);
-        }
+        $templates = app(StudentNotificationTemplateService::class);
+        $announcement = $templates->render($this->body, $variables);
+        $sms = $templates->renderSms('student_announcement', $announcement, $variables);
 
         $sender = new NotificationController;
         $sender->sendSMS($sms, $this->student->phone);

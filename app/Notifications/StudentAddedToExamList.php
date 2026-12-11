@@ -80,6 +80,28 @@ class StudentAddedToExamList extends QueuedNotification
         );
     }
 
+    public function smsTemplateData(): array
+    {
+        $scheduledDate = $this->formattedDate
+            ? 'scheduled on '.$this->formattedDate
+            : '';
+
+        return [
+            'STUDENT_FIRST_NAME' => $this->student->fname ?? '',
+            'STUDENT_SIR_NAME' => $this->student->sname ?? '',
+            'DATE' => $this->formattedDate ?? '',
+            'SCHEDULED_ON' => $scheduledDate,
+            'SCHEDULED_FOR' => $this->formattedDate ? 'scheduled for '.$this->formattedDate : '',
+            'AMOUNT' => number_format((float) ($this->student->pivot->amount ?? 0), 2),
+            'EXPENSE_TYPE' => $this->expenseType,
+        ];
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return $this->smsTemplateData();
+    }
+
     /**
      * Get the database representation of the notification.
      */

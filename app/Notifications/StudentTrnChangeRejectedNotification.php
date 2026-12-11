@@ -37,6 +37,10 @@ class StudentTrnChangeRejectedNotification extends QueuedNotification
 
     private function studentName(): string
     {
-        return trim($this->student->fname . ' ' . ($this->student->mname ?? '') . ' ' . $this->student->sname);
+        return implode(' ', array_filter([
+            trim((string) $this->student->fname),
+            trim((string) ($this->student->mname ?? '')),
+            trim((string) $this->student->sname),
+        ], static fn (string $name): bool => $name !== ''));
     }
 }

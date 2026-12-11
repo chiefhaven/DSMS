@@ -65,6 +65,32 @@ class LessonScheduled extends QueuedNotification
         );
     }
 
+    public function smsTemplateData(): array
+    {
+        return [
+            'LESSON' => $this->pivotData['lesson'] ?? 'N/A',
+            'INSTRUCTOR' => $this->instructor->fname ?? 'Instructor',
+            'DATE' => $this->scheduleDate->format('F j, Y'),
+            'TIME' => $this->scheduleDate->format('g:i A'),
+            'LOCATION' => $this->pivotData['location'] ?? 'N/A',
+            'SCHEDULE_URL' => url('/student/schedule'),
+        ];
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return [
+            'LESSON_NAME' => $this->pivotData['lesson_name'] ?? 'A Lesson',
+            'STUDENT_FIRST_NAME' => $this->student->fname ?? 'Student',
+            'INSTRUCTOR_FIRST_NAME' => $this->instructor->fname ?? '',
+            'INSTRUCTOR_SIR_NAME' => $this->instructor->sname ?? '',
+            'LOCATION' => $this->pivotData['location'] ?? 'N/A',
+            'STATUS' => $this->pivotData['status'] ?? 'scheduled',
+            'DATE' => $this->scheduleDate->format('l, F j, Y'),
+            'TIME' => $this->scheduleDate->format('g:i A'),
+        ];
+    }
+
     public function toDatabase($notifiable)
     {
         try {

@@ -58,7 +58,7 @@ Route::post('/my-hrm/leave-requests/{leaveRequest}/cancel', [LeaveRequestControl
 Auth::routes();
 
 Route::post('/send-balance-sms/{student}/{type}', [NotificationController::class, 'balanceSMS'])->middleware('auth')->name('send-balance-sms');
-Route::get('/sms-templates', [NotificationTemplateController::class, 'create'])->middleware('auth')->name('sms_templates');
+Route::get('/notification-templates', [NotificationTemplateController::class, 'create'])->middleware('auth')->name('notification_templates');
 Route::post('/update-notification-templates/{template}', [NotificationTemplateController::class, 'update'])->middleware('auth')->name('update_notification_templates');
 
 

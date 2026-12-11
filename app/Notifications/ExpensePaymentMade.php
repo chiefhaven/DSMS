@@ -56,6 +56,25 @@ class ExpensePaymentMade extends QueuedNotification
         return $message;
     }
 
+    public function smsTemplateData(): array
+    {
+        $receiptUrl = $this->receiptUrl();
+
+        return [
+            'STUDENT_FIRST_NAME' => $this->student->fname ?? '',
+            'STUDENT_SIR_NAME' => $this->student->sname ?? '',
+            'AMOUNT' => number_format($this->paymentAmount(), 2),
+            'EXPENSE_TYPE' => $this->expenseTypeName,
+            'RECEIPT_URL' => $receiptUrl ?? '',
+            'RECEIPT_LINE' => $receiptUrl ? "\nView receipt: ".$receiptUrl : '',
+        ];
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return $this->smsTemplateData();
+    }
+
     /**
      * Get the mail representation of the notification.
      */

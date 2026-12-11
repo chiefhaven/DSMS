@@ -6,6 +6,9 @@ use Illuminate\Cache\RateLimiter;
 use App\Models\User;
 use App\Models\LoginAttempt;
 use App\Jobs\SendSmsMessage;
+use App\Notifications\StudentTemplateEmailNotification;
+use App\Services\StudentNotificationTemplateCatalog;
+use App\Services\StudentNotificationTemplateService;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
@@ -14,6 +17,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class AuthController extends Controller
 {
@@ -304,13 +308,49 @@ class AuthController extends Controller
 
 
         //Send SMS
-        SendSmsMessage::dispatch("Your OTP is: {$otp->password}", $student->phone)
+        $message = app(\App\Services\StudentNotificationTemplateService::class)->renderSms(
+            'student_otp',
+            "Your OTP is: {$otp->password}",
+            ['OTP' => $otp->password]
+        );
+
+        SendSmsMessage::dispatch($message, $student->phone)
             ->onConnection('database')
             ->afterCommit();
 
+        $emailQueued = false;
+        if (filter_var($user->email, FILTER_VALIDATE_EMAIL)) {
+            try {
+                $definition = StudentNotificationTemplateCatalog::definitions()['student_otp'];
+                $templateData = ['OTP' => (string) $otp->password];
+                $templateBody = implode("\n\n", array_filter([
+                    $definition['email_greeting'] ?? '',
+                    $definition['email_intro'] ?? '',
+                    $definition['email_outro'] ?? '',
+                    $definition['email_salutation'] ?? '',
+                ], static fn (string $part): bool => trim($part) !== ''));
+                $templates = app(StudentNotificationTemplateService::class);
+                $subject = $templates->render($definition['email_subject'] ?? '', $templateData);
+                $body = $templates->render($templateBody, $templateData);
+
+                $user->notify(new StudentTemplateEmailNotification('student_otp', $subject, $body, $templateData));
+                $emailQueued = true;
+            } catch (Throwable $exception) {
+                Log::error('Student sign-in code email could not be queued.', [
+                    'user_id' => $user->id,
+                    'exception' => get_class($exception),
+                ]);
+            }
+        } else {
+            Log::warning('Student sign-in code email could not be queued: valid student email missing.', [
+                'user_id' => $user->id,
+            ]);
+        }
+
         return response()->json([
             'status' => 'success',
-            'message' => 'OTP sent successfully.'
+            'message' => 'OTP sent successfully.',
+            'email_queued' => $emailQueued,
         ]);
     }
 

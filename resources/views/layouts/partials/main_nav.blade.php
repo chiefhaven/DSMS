@@ -63,8 +63,8 @@
         $isHrDepartmentsActive = request()->routeIs('hr-departments.*') || request()->is('hrm/hr-departments*');
         $isDesignationsActive = request()->routeIs('designations.*') || request()->is('hrm/designations*');
 
-        $isAnnouncementsMenuActive = request()->is('sms-templates*');
-        $isSmsTemplatesActive = request()->is('sms-templates*');
+        $isAnnouncementsMenuActive = request()->is('notification-templates*');
+        $isNotificationTemplatesActive = request()->is('notification-templates*');
 
         $isScanAttendanceActive = request()->is('scanqrcode*') || request()->routeIs('attendances.scan*');
         $isMyHrmActive = request()->routeIs('instructor.my-hrm*') || request()->routeIs('instructor.leave-requests.*');
@@ -348,7 +348,7 @@
                     </li>
                     @endcan
                     @can('view notification templates')
-                    <li class="nav-main-item"><a class="nav-main-link {{ $isSmsTemplatesActive ? 'active' : '' }}" href="{{ url('/sms-templates') }}"><span class="nav-main-link-name">Templates</span></a></li>
+                    <li class="nav-main-item"><a class="nav-main-link {{ $isNotificationTemplatesActive ? 'active' : '' }}" href="{{ url('/notification-templates') }}"><span class="nav-main-link-name">Templates</span></a></li>
                     @endcan
                 </ul>
             </li>

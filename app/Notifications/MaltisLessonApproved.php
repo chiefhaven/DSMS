@@ -51,6 +51,19 @@ class MaltisLessonApproved extends QueuedNotification
         return "Your MaLTIS lessons for ({$this->lessonType}) have been entered.";
     }
 
+    public function smsTemplateData(): array
+    {
+        return [
+            'STUDENT_NAME' => $this->studentName,
+            'LESSON_TYPE' => $this->lessonType,
+        ];
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return $this->smsTemplateData();
+    }
+
     public function toDatabase($notifiable): array
     {
         return [

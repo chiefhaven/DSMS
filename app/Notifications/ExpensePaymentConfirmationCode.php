@@ -32,4 +32,12 @@ class ExpensePaymentConfirmationCode extends QueuedNotification
             ->line('This code expires in '.$this->expiresInMinutes.' minutes.')
             ->line('If you did not expect this code, you can ignore this message.');
     }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return [
+            'CODE' => $this->code,
+            'EXPIRES_IN_MINUTES' => $this->expiresInMinutes,
+        ];
+    }
 }

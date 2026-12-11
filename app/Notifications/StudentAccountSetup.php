@@ -24,4 +24,12 @@ class StudentAccountSetup extends QueuedNotification
             ->action('Set password', $this->url)
             ->line('If the link expires, request another from the sign-in page.');
     }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return [
+            'EMAIL' => $notifiable->email,
+            'EXPIRES_IN_MINUTES' => $this->expiresIn,
+        ];
+    }
 }

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\SendExpensePaymentConfirmationCode;
 use App\Models\Student;
 use App\Notifications\ExpensePaymentConfirmationCode;
+use App\Services\StudentNotificationTemplateService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -65,12 +66,20 @@ class ExpensePaymentConfirmationDelivery
         }
 
         try {
+            $message = app(StudentNotificationTemplateService::class)->renderSms(
+                'expense_payment_confirmation',
+                'Your expense payment confirmation code is '.$code.'. It expires in '.$expiresInMinutes.' minutes.',
+                [
+                    'CODE' => $code,
+                    'EXPIRES_IN_MINUTES' => $expiresInMinutes,
+                ]
+            );
             $response = Http::withoutRedirecting()->withHeaders([
                 'Authorization' => config('services.smsApi.token'),
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
             ])->post(rtrim(config('services.smsApi.url'), '/').'/sms/send', [
-                'message' => 'Your expense payment confirmation code is '.$code.'. It expires in '.$expiresInMinutes.' minutes.',
+                'message' => $message,
                 'type' => 'plain',
                 'sender_id' => config('services.smsApi.from'),
                 'recipient' => $phone,
