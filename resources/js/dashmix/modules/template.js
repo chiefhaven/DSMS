@@ -21,7 +21,7 @@ export default class Template {
    *
    */
   constructor() {
-    this.onLoad(this._uiInit());
+    this.onLoad(this._uiInit.bind(this));
   }
 
   /*

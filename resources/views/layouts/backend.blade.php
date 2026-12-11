@@ -102,7 +102,7 @@
   <script>
     window.Laravel = {!! json_encode(['csrfToken' => csrf_token()]) !!};
   </script>
-  <script src="{{ asset('js/dashmix.app.js') }}"></script>
+  <script src="{{ asset('js/dashmix.app.js') }}?v={{ @filemtime(public_path('js/dashmix.app.js')) }}"></script>
 </head>
 
 <body>
