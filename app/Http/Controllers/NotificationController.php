@@ -417,11 +417,6 @@ class NotificationController extends Controller
             return back();
         }
 
-        if (empty($student->phone)) {
-            Alert::toast('Student phone number is missing', 'error');
-            return back();
-        }
-
         $variables = [
             "first_name"    => $student->fname ?? '',
             "middle_name"   => $student->mname ?? '',
@@ -464,24 +459,47 @@ class NotificationController extends Controller
             $variables
         );
 
-        SendSmsMessage::dispatch($smsBody, $student->phone)
-            ->onConnection('database')
-            ->afterCommit();
-
-        $emailQueued = true;
-        if (in_array($type, ['New-registration', 'Balance', 'Payment'], true)) {
-            $emailQueued = true;
-            if ($type === 'Attendance') {
-                $emailQueued = $this->queueStudentTemplateEmail($student, $type, $variables);
+        $smsQueued = false;
+        if (!empty($student->phone)) {
+            try {
+                SendSmsMessage::dispatch($smsBody, $student->phone)
+                    ->onConnection('database')
+                    ->afterCommit();
+                $smsQueued = true;
+            } catch (Throwable $exception) {
+                Log::error('Student template SMS could not be queued.', [
+                    'student_id' => $student->id,
+                    'template_type' => $type,
+                    'exception' => get_class($exception),
+                ]);
             }
+        } else {
+            Log::warning('Student template SMS could not be queued: phone number missing.', [
+                'student_id' => $student->id,
+                'template_type' => $type,
+            ]);
         }
 
-        Alert::toast(
-            $emailQueued
+        $emailRequired = in_array('email', $definition['channels'], true);
+        $emailQueued = !$emailRequired || $this->queueStudentTemplateEmail($student, $type, $variables);
+        $allQueued = $smsQueued && $emailQueued;
+
+        if ($type === 'Balance' && $allQueued) {
+            $message = 'Balance reminder sent';
+        } elseif ($emailRequired) {
+            $message = match (true) {
+                $allQueued => 'SMS and email notifications queued successfully.',
+                $smsQueued => 'SMS queued, but the student email could not be queued.',
+                $emailQueued => 'Email queued, but SMS could not be queued.',
+                default => 'SMS and email notifications could not be queued.',
+            };
+        } else {
+            $message = $smsQueued
                 ? 'SMS sent successfully'
-                : 'SMS sent successfully, but the student email could not be queued.',
-            $emailQueued ? 'success' : 'warning'
-        );
+                : 'SMS could not be queued.';
+        }
+
+        Alert::toast($message, $allQueued || (!$emailRequired && $smsQueued) ? 'success' : 'warning');
 
         return back();
     }
