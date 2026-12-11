@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Vite;
 use App\Models\Sanctum\PersonalAccessToken;
 use App\Services\MbiraSyncService;
 use Laravel\Sanctum\Sanctum;
@@ -28,6 +29,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        if ($this->app->environment('production')) {
+            Vite::useHotFile(storage_path('framework/vite.hot'));
+        }
+
         Schema::defaultStringLength(191);
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
         date_default_timezone_set('Africa/Blantyre');

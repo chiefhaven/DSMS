@@ -302,3 +302,10 @@ On Windows, configure Task Scheduler to run PHP CLI with `artisan schedule:run`
 every minute and set the working directory to the application root. To generate
 or catch up a month's drafts manually, run
 `php artisan hrm:generate-payroll-drafts --month=YYYY-MM`.
+
+## Production frontend assets
+
+Build frontend assets with `npm ci` and `npm run build`, and include
+`public/build` in the production deployment. Do not deploy `public/hot`; it
+points Laravel to the Vite development server. In production, Laravel ignores
+that public hot file and uses the built manifest.
