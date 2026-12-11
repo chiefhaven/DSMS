@@ -69,11 +69,6 @@
         @endif
 
         <div class="block block-rounded block-bordered">
-            <div class="block-header block-header-default">
-                <h2 class="block-title" id="student-tickets-table-title">
-                    <i class="fa fa-list text-primary me-2" aria-hidden="true"></i>All tickets
-                </h2>
-            </div>
             <div class="block-content block-content-full fs-sm">
                 <div id="ticket-table-error" class="alert alert-danger d-none" role="alert"></div>
                 <table id="student-tickets-table" class="table table-striped table-hover table-vcenter align-middle mb-0 fs-sm w-100" aria-labelledby="student-tickets-table-title">

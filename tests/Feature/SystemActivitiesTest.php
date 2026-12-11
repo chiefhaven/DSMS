@@ -121,6 +121,11 @@ class SystemActivitiesTest extends TestCase
 
         Activity::create([
             'description' => 'Updated system settings',
+            'event' => 'updated',
+            'properties' => [
+                'attributes' => ['invoice_balance' => 200],
+                'old' => ['invoice_balance' => 100],
+            ],
             'causer_type' => User::class,
             'causer_id' => $user->getKey(),
             'created_at' => now(),
@@ -142,7 +147,10 @@ class SystemActivitiesTest extends TestCase
             ]));
         $response->assertOk()
             ->assertJsonPath('recordsTotal', 1)
-            ->assertJsonPath('data.0.description', 'Updated system settings')
             ->assertJsonPath('data.0.performed_by', 'Ari Admin');
+        $this->assertSame(
+            'Updated system settings Changes: Invoice Balance changed from 100 to 200.',
+            $response->json('data.0.description')
+        );
     }
 }
