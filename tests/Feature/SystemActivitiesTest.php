@@ -149,7 +149,7 @@ class SystemActivitiesTest extends TestCase
             ->assertJsonPath('recordsTotal', 1)
             ->assertJsonPath('data.0.performed_by', 'Ari Admin');
         $this->assertSame(
-            'Updated system settings Changes: Invoice Balance changed from 100 to 200.',
+                'Updated system settings Fields changed: Invoice Balance changed from 100 to 200.',
             $response->json('data.0.description')
         );
     }
