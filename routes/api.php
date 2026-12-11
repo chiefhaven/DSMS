@@ -146,9 +146,11 @@ Route::middleware([
     'permission:view expense types|record expense payments|view expenses|create expenses|edit expenses|review expenses',
 ])->group(function () {
     Route::get('/getExpenceTypeOption/{id}', [havenUtils::class, 'getExpenceTypeOption'])->name('getExpenceTypeOption');
-
-    Route::get('/getExpenseTypeOptions', [havenUtils::class, 'getExpenseTypeOptions'])->name('getExpenseTypeOptions');
 });
+
+Route::get('/getExpenseTypeOptions', [havenUtils::class, 'getExpenseTypeOptions'])
+    ->middleware('auth:sanctum')
+    ->name('getExpenseTypeOptions');
 
 Route::get('/student-lesson-attendances-count', [havenUtils::class, 'StudentLessonAttendancesCount'])->middleware('auth:sanctum')->name('StudentLessonAttendancesCount');
 

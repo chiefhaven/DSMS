@@ -145,6 +145,37 @@ class ExpensePermissionsTest extends TestCase
         $this->assertStringNotContainsString('Add expense', $html);
     }
 
+    public function test_student_linked_accounts_can_fetch_expense_type_options(): void
+    {
+        DB::table('students')->insert([
+            'id' => 'student-1',
+            'fname' => 'Test',
+            'sname' => 'Student',
+        ]);
+        DB::table('expense_type_options')->insert([
+            'id' => 'option-1',
+            'expense_type_id' => 'type-1',
+            'name' => 'Road test',
+        ]);
+
+        $studentRole = Role::findByName('student', 'web');
+        $this->authenticate($studentRole);
+        auth()->user()->student_id = 'student-1';
+
+        $this->getJson('/api/getExpenseTypeOptions')
+            ->assertOk()
+            ->assertExactJson([['id' => 'option-1', 'name' => 'Road test']]);
+
+        $unlinkedRole = Role::create(['name' => 'unlinked-expense-options', 'guard_name' => 'web']);
+        $this->authenticate($unlinkedRole);
+        $this->getJson('/api/getExpenseTypeOptions')->assertForbidden();
+
+        $staffRole = Role::create(['name' => 'expense-type-viewer', 'guard_name' => 'web']);
+        $staffRole->givePermissionTo('view expenses');
+        $this->authenticate($staffRole);
+        $this->getJson('/api/getExpenseTypeOptions')->assertOk();
+    }
+
     public function test_creator_and_reviewer_have_independent_actions(): void
     {
         $role = Role::create(['name' => 'expense-creator', 'guard_name' => 'web']);
