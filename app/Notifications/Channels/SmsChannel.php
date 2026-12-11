@@ -33,7 +33,7 @@ class SmsChannel
 
         try {
             $response = Http::withHeaders([
-                'Authorization' => 'Bearer ' . config('services.smsApi.token'),
+                'Authorization' => config('services.smsApi.token'),
                 'Accept'        => 'application/json',
                 'Content-Type'  => 'application/json',
             ])
