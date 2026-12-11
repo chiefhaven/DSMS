@@ -77,7 +77,7 @@ class SystemActivityController extends Controller
         }
 
         return $changes
-            ? $activity->description . ' Changes: ' . implode('; ', $changes) . '.'
+            ? $activity->description . ' Fields changed: ' . implode('; ', $changes) . '.'
             : $activity->description;
     }
 
