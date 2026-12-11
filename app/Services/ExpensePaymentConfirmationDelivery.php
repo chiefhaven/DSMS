@@ -53,7 +53,7 @@ class ExpensePaymentConfirmationDelivery
 
         try {
             $response = Http::withoutRedirecting()->withHeaders([
-                'Authorization' => 'Bearer ' . config('services.smsApi.token'),
+                'Authorization' => config('services.smsApi.token'),
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
             ])->post(rtrim(config('services.smsApi.url'), '/').'/sms/send', [
