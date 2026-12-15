@@ -90,7 +90,14 @@ class AttendanceController extends Controller
                 return "{$name}<br><span class='small text-muted'>Fees balance: {$balance}</span> - "
                     . "<span class='small {$color} fw-bold'>Progress: {$progress}%</span>";
             })
+            ->addColumn('student_name', function (Attendance $attendance) {
+                $student = $attendance->student;
+                return $student
+                    ? trim($student->fname . ' ' . ($student->mname ? $student->mname . ' ' : '') . $student->sname)
+                    : '-';
+            })
             ->addColumn('lesson', fn (Attendance $a) => e($a->lesson->name ?? '-'))
+            ->addColumn('lesson_name', fn (Attendance $a) => $a->lesson->name ?? '-')
             ->addColumn('instructor', function (Attendance $a) {
                 if ($a->instructor) {
                     return e(trim($a->instructor->fname . ' ' . $a->instructor->sname));
@@ -100,23 +107,32 @@ class AttendanceController extends Controller
                 }
                 return '-';
             })
+            ->addColumn('instructor_name', function (Attendance $a) {
+                if ($a->instructor) {
+                    return trim($a->instructor->fname . ' ' . $a->instructor->sname);
+                }
+                if ($a->administrator) {
+                    return trim($a->administrator->fname . ' ' . $a->administrator->sname) . ' (bulk)';
+                }
+                return '-';
+            })
             ->editColumn('attendance_date', fn (Attendance $a) => $a->attendance_date?->format('j F, Y, H:i:s') ?? '-')
             ->addColumn('actions', function (Attendance $a) {
-                $buttons = '';
+                $buttons = '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 view-attendance-details">'
+                    . '<i class="fa fa-eye me-1" aria-hidden="true"></i> View</button>';
                 if (Auth::user()->can('delete attendances')
                     && (!$a->bulk_attendance_id || Auth::user()->can('view all students'))) {
-                    $buttons .= '<form method="POST" action="' . e(route('attendances.destroy', $a->id)) . '">'
+                    $buttons .= '<form class="d-inline" method="POST" action="' . e(route('attendances.destroy', $a->id)) . '">'
                         . csrf_field() . method_field('DELETE')
-                        . '<button class="dropdown-item text-danger" type="submit" data-confirm="Are you sure?">Delete</button></form>';
+                        . '<button class="btn btn-sm btn-outline-danger rounded-pill px-3 ms-1" type="submit" data-confirm="Are you sure?">Delete</button></form>';
                 }
-                if ($buttons === '') {
-                    return '';
-                }
-                return '<div class="dropdown"><button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" data-bs-toggle="dropdown"><i class="fa fa-angle-down me-1" aria-hidden="true"></i> Actions</button>'
-                    . '<div class="dropdown-menu dropdown-menu-end">' . $buttons . '</div></div>';
+                return $buttons;
             })
             ->rawColumns(['student', 'instructor', 'actions'])
-            ->only(['id', 'student_id', 'lesson_id', 'instructor_id', 'created_at', 'attendance_date', 'student', 'lesson', 'instructor', 'actions'])
+            ->only([
+                'id', 'student_id', 'lesson_id', 'instructor_id', 'created_at', 'attendance_date',
+                'student', 'student_name', 'lesson', 'lesson_name', 'instructor', 'instructor_name', 'actions',
+            ])
             ->orderColumn('attendance_date', 'attendance_date $1')
             ->make(true);
     }

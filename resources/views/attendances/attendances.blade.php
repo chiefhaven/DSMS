@@ -2,13 +2,13 @@
 
 @section('content')
     <!-- Hero -->
-    <div class="bg-body-light" id="attendancesReport">
+    <div class="bg-body-light" id="attendancesReport" v-cloak>
         <div class="content content-full">
             <div class="d-flex flex-sm-row justify-content-sm-between align-items-sm-center">
                 <h1 class="flex-grow-1 fs-3 fw-semibold my-2 my-sm-3">Attendances</h1>
 
                 @if ($instructor && auth()->user()->can('download attendance reports'))
-                    <x-actions-dropdown class="flex-shrink-0">
+                    <x-actions-dropdown class="flex-shrink-0" v-cloak>
                         @include('attendances.partials.reportSummary', ['renderModal' => false])
                     </x-actions-dropdown>
                 @endif
@@ -19,7 +19,7 @@
         @include('attendances.partials.reportSummary', ['renderControl' => false])
     @endif
 
-    <div class="content content-full" id="attendances">
+    <div class="content content-full" id="attendances" v-cloak>
         @include('components.alert')
 
         {{-- Attendances Table --}}
@@ -84,6 +84,31 @@
                             </tr>
                         </thead>
                     </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="attendanceDetailsModal" tabindex="-1" aria-labelledby="attendanceDetailsLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg rounded-3">
+                    <div class="modal-header bg-primary-dark p-3 border-0">
+                        <h5 class="modal-title text-white fw-bold" id="attendanceDetailsLabel">Attendance details</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4" v-if="selectedAttendance">
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Date</dt>
+                            <dd class="col-sm-8" v-text="selectedAttendance.attendance_date"></dd>
+                            <dt class="col-sm-4">Student</dt>
+                            <dd class="col-sm-8" v-text="selectedAttendance.student_name"></dd>
+                            <dt class="col-sm-4">Lesson</dt>
+                            <dd class="col-sm-8" v-text="selectedAttendance.lesson_name"></dd>
+                            <dt class="col-sm-4">Entered by</dt>
+                            <dd class="col-sm-8" v-text="selectedAttendance.instructor_name"></dd>
+                            <dt class="col-sm-4">Anomaly</dt>
+                            <dd class="col-sm-8" v-text="selectedAttendance.anomaly ? 'Duplicate' : 'None'"></dd>
+                        </dl>
+                    </div>
                 </div>
             </div>
         </div>
@@ -199,10 +224,11 @@
         const attendances = createApp({
             setup() {
                 const loadingData = ref(false);
+                const selectedAttendance = ref(null);
                 const userIsInstructor = @json(auth()->user()->hasRole('instructor'));
                 const hasErrors = @json($errors->any());
                 const toastSuccess = @json(session('toast_success'));
-                const tableElement = document.getElementById('attendancesTable');
+                let tableElement;
 
                 const showSkeleton = () => {
                     $('#attendancesSkeleton').removeClass('d-none');
@@ -332,11 +358,23 @@
                     }
                 };
 
-                const handleDeleteConfirmation = (event) => {
-                    const trigger = event.target instanceof Element
-                        ? event.target.closest('button[data-confirm]')
-                        : null;
-                    if (!trigger || !tableElement?.contains(trigger)) return;
+                const handleTableAction = (event) => {
+                    const target = event.target instanceof Element ? event.target : null;
+                    if (!target || !tableElement?.contains(target)) return;
+
+                    const viewButton = target.closest('.view-attendance-details');
+                    if (viewButton) {
+                        const attendance = $('#attendancesTable').DataTable().row(viewButton.closest('tr')).data();
+                        if (!attendance) return;
+                        selectedAttendance.value = attendance;
+                        bootstrap.Modal.getOrCreateInstance(
+                            document.getElementById('attendanceDetailsModal')
+                        ).show();
+                        return;
+                    }
+
+                    const trigger = target.closest('button[data-confirm]');
+                    if (!trigger) return;
 
                     if (!window.confirm(trigger.dataset.confirm)) {
                         event.preventDefault();
@@ -344,10 +382,11 @@
                 };
 
                 onMounted(() => {
+                    tableElement = document.getElementById('attendancesTable');
                     if (!tableElement) {
                         throw new Error('Attendances table was not found.');
                     }
-                    tableElement.addEventListener('click', handleDeleteConfirmation);
+                    tableElement.addEventListener('click', handleTableAction);
                     getAttendances();
                     if (hasErrors) {
                         Swal.fire({
@@ -359,13 +398,13 @@
                 });
 
                 onUnmounted(() => {
-                    tableElement?.removeEventListener('click', handleDeleteConfirmation);
+                    tableElement?.removeEventListener('click', handleTableAction);
                     if ($.fn.DataTable.isDataTable('#attendancesTable')) {
                         $('#attendancesTable').DataTable().destroy();
                     }
                 });
 
-                return { loadingData, deleteAttendance, reloadTable };
+                return { loadingData, selectedAttendance, deleteAttendance, reloadTable };
             },
         });
 
