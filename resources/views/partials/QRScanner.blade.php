@@ -12,8 +12,8 @@
             <div id="qr-scan-loading" class="qr-scan-loading" role="status" aria-live="polite" hidden>
                 <span class="qr-scan-loading-spinner" aria-hidden="true"></span>
                 <strong>QR code scanned</strong>
-                <span>Opening payment details...</span>
-                <div class="qr-scan-progress" role="progressbar" aria-label="Opening payment details">
+                <span>Loading...</span>
+                <div class="qr-scan-progress" role="progressbar" aria-label="Loading">
                     <span></span>
                 </div>
             </div>
