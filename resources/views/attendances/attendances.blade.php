@@ -25,10 +25,6 @@
         {{-- Attendances Table --}}
         <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
             <div class="card-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
-                <h6 class="card-title mb-0 fw-bold text-primary">
-                    <i class="fa fa-clipboard-check me-2"></i>
-                    Attendance Records
-                </h6>
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary rounded-2"
                         data-bs-toggle="tooltip"
