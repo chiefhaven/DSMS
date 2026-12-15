@@ -176,6 +176,63 @@ class InvoicePermissionsTest extends TestCase
         $this->assertStringNotContainsString('All students', $html);
     }
 
+    public function test_instructor_invoice_access_is_limited_to_assigned_students(): void
+    {
+        Schema::create('instructors', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->softDeletes();
+        });
+        Schema::create('classroom_instructor', function (Blueprint $table) {
+            $table->string('classroom_id');
+            $table->string('instructor_id');
+        });
+        Schema::table('users', fn (Blueprint $table) => $table->string('instructor_id')->nullable());
+        Schema::table('fleets', fn (Blueprint $table) => $table->string('instructor_id')->nullable());
+        Schema::table('students', function (Blueprint $table) {
+            $table->string('fleet_id')->nullable();
+            $table->string('classroom_id')->nullable();
+        });
+
+        DB::table('instructors')->insert(['id' => 'instructor-1']);
+        DB::table('fleets')->insert(['id' => 'fleet-1', 'instructor_id' => 'instructor-1']);
+        DB::table('students')->where('id', self::STUDENT)->update(['fleet_id' => 'fleet-1']);
+        DB::table('students')->insert([
+            'id' => '00000000-0000-4000-8000-000000000012',
+            'fname' => 'Unassigned',
+            'sname' => 'Student',
+            'course_id' => 'course-1',
+        ]);
+        $unassignedInvoice = (array) DB::table('invoices')->where('id', 1)->first();
+        $unassignedInvoice['id'] = 2;
+        $unassignedInvoice['invoice_number'] = 'INV-2';
+        $unassignedInvoice['student_id'] = '00000000-0000-4000-8000-000000000012';
+        DB::table('invoices')->insert($unassignedInvoice);
+
+        $role = Role::findByName('instructor', 'web');
+        $role->givePermissionTo(['view invoices', 'download invoices']);
+        $user = new User();
+        $user->id = '00000000-0000-4000-8000-000000000099';
+        $user->instructor_id = 'instructor-1';
+        $user->setRelation('roles', collect([$role]));
+        $this->actingAs($user);
+
+        $rows = $this->getJson('/api/fetchInvoices')->assertOk()->json('data');
+        $this->assertCount(1, $rows);
+        $this->assertSame('INV-1', $rows[0]['invoice_number']);
+        $search = $this->get('/search-invoice?search=INV')->assertOk();
+        $this->assertSame(1, $search->viewData('invoices')->total());
+        $this->get('/view-invoice/2')->assertNotFound();
+        $this->getJson('/api/invoice-view/INV-2')->assertNotFound();
+        $this->get('/invoice-pdf/2')->assertNotFound();
+        $this->get('/e8704ed2-d90e-41ca-9143/2')->assertNotFound();
+
+        $userWithoutInstructorProfile = new User();
+        $userWithoutInstructorProfile->id = '00000000-0000-4000-8000-000000000098';
+        $userWithoutInstructorProfile->setRelation('roles', collect([$role]));
+        $this->actingAs($userWithoutInstructorProfile);
+        $this->getJson('/api/fetchInvoices')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_own_invoice_permission_limits_invoice_lists_and_details_to_linked_student(): void
     {
         DB::table('students')->insert([
