@@ -98,7 +98,7 @@ class InvoiceController extends Controller
                 return e($invoice->User->name ?? '-');
             })
             ->addColumn('course', function ($invoice) {
-                return $invoice->course->name;
+                return $invoice->course?->name ?? '-';
             })
             ->addColumn('course_price', function ($invoice) {
                 return 'K' . number_format($invoice->invoice_total ?? 0);

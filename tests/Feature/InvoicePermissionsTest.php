@@ -237,6 +237,19 @@ class InvoicePermissionsTest extends TestCase
         $this->getJson('/api/fetchInvoices')->assertOk()->assertJsonCount(0, 'data');
     }
 
+    public function test_invoice_list_handles_a_missing_course_relation(): void
+    {
+        $role = Role::create(['name' => 'invoice-reader', 'guard_name' => 'web']);
+        $role->givePermissionTo('view invoices');
+        $this->authenticate($role);
+        DB::table('courses')->where('id', 'course-1')->update(['deleted_at' => now()]);
+
+        $response = $this->getJson('/api/fetchInvoices?draw=1&start=0&length=10&search%5Bvalue%5D=&search%5Bregex%5D=false')
+            ->assertOk();
+
+        $this->assertSame('-', $response->json('data.0.course'));
+    }
+
     public function test_own_invoice_permission_limits_invoice_lists_and_details_to_linked_student(): void
     {
         DB::table('students')->insert([
