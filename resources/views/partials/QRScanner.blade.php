@@ -30,6 +30,7 @@
         const { onMounted, onUnmounted } = Vue;
         // Configuration
         const ALLOWED_DOMAIN = 'https://www.dsms.darondrivingschool.com';
+        const isInstructor = @json(auth()->check() && auth()->user()->hasRole('instructor'));
         const videoElement = document.getElementById('webcam-preview');
         const cameraFrame = document.querySelector('.qr-camera-frame');
         const loadingIndicator = document.getElementById('qr-scan-loading');
@@ -119,7 +120,12 @@
 
             cameraFrame.classList.add('is-loading');
             loadingIndicator.hidden = false;
-            resultMessage.textContent = 'Opening payment details...';
+            resultMessage.textContent = isInstructor ? 'Opening form...' : 'Opening details...';
+
+            if (isInstructor) {
+                window.location.href = redirectPath;
+                return;
+            }
 
             try {
                 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
