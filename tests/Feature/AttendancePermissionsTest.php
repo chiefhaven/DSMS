@@ -212,6 +212,30 @@ class AttendancePermissionsTest extends TestCase
         $this->get('/scanqrcode')->assertOk();
     }
 
+    public function test_qr_scanner_uses_attendance_flow_for_instructors_only(): void
+    {
+        $this->authenticate(Role::findByName('instructor', 'web'));
+        $this->get('/scanqrcode')
+            ->assertOk()
+            ->assertSee('const isInstructor = true;', false)
+            ->assertSee("window.location.href = redirectPath;", false);
+
+        $attendanceController = Mockery::mock(AttendanceController::class)->makePartial();
+        $attendanceController->shouldReceive('create')->once()->andReturn(response('Attendance QR allowed'));
+        app()->instance(AttendanceController::class, $attendanceController);
+        $this->get('/e8704ed2-d90e-41ca-9143-ceb2bb517cc7/own')
+            ->assertOk()
+            ->assertSee('Attendance QR allowed');
+
+        $expenseScanner = Role::create(['name' => 'expense-scanner', 'guard_name' => 'web']);
+        $expenseScanner->givePermissionTo(Permission::findOrCreate('record expense payments', 'web'));
+        $this->authenticate($expenseScanner);
+        $this->get('/scanqrcode')
+            ->assertOk()
+            ->assertSee('const isInstructor = false;', false)
+            ->assertSee("axios.post('/scan-to-pay/authorize'", false);
+    }
+
     public function test_student_self_service_remains_available_and_scoped(): void
     {
         $this->authenticate(Role::findByName('student', 'web'));
