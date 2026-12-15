@@ -20,7 +20,7 @@
     </div>
 
     <div class="content content-full notification-page">
-      <div class="block block-rounded block-bordered notification-center mb-0" id="groupNotifications"
+      <div class="block block-rounded block-bordered notification-center mb-0" id="groupNotifications" v-cloak
            data-load-url="{{ route('notifications.loadNotications', [], false) }}"
            data-read-url="{{ route('notifications.read', ['notificationId' => '__notification__'], false) }}">
         <div class="block-header block-header-default notification-toolbar">

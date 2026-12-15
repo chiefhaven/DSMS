@@ -49,6 +49,9 @@
     background-image: var(--bs-gradient) !important;
   }
 
+[v-cloak] {
+    display: none;
+}
 
 .bg-primary {
     background-color: #0d6efd !important;
