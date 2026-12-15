@@ -118,15 +118,20 @@ class AttendanceController extends Controller
             })
             ->editColumn('attendance_date', fn (Attendance $a) => $a->attendance_date?->format('j F, Y, H:i:s') ?? '-')
             ->addColumn('actions', function (Attendance $a) {
-                $buttons = '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 view-attendance-details">'
-                    . '<i class="fa fa-eye me-1" aria-hidden="true"></i> View</button>';
+                $actions = '<button type="button" class="dropdown-item view-attendance-details">'
+                    . '<i class="fa fa-eye me-2" aria-hidden="true"></i>View</button>';
                 if (Auth::user()->can('delete attendances')
                     && (!$a->bulk_attendance_id || Auth::user()->can('view all students'))) {
-                    $buttons .= '<form class="d-inline" method="POST" action="' . e(route('attendances.destroy', $a->id)) . '">'
+                    $actions .= '<div class="dropdown-divider"></div>'
+                        . '<form method="POST" action="' . e(route('attendances.destroy', $a->id)) . '">'
                         . csrf_field() . method_field('DELETE')
-                        . '<button class="btn btn-sm btn-outline-danger rounded-pill px-3 ms-1" type="submit" data-confirm="Are you sure?">Delete</button></form>';
+                        . '<button class="dropdown-item text-danger" type="submit" data-confirm="Are you sure?">'
+                        . '<i class="fa fa-trash me-2" aria-hidden="true"></i>Delete</button></form>';
                 }
-                return $buttons;
+                return '<div class="dropdown d-inline-block">'
+                    . '<button class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false">'
+                    . '<i class="fa fa-angle-down me-1" aria-hidden="true"></i>Actions</button>'
+                    . '<div class="dropdown-menu dropdown-menu-end">' . $actions . '</div></div>';
             })
             ->rawColumns(['student', 'instructor', 'actions'])
             ->only([

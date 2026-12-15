@@ -131,7 +131,7 @@ class AttendancePermissionsTest extends TestCase
         $this->assertEqualsCanonicalizing([1, 3], collect($rows)->pluck('id')->all());
         $this->assertStringContainsString('view-attendance-details', $rows[0]['actions']);
         $this->assertStringNotContainsString('Delete', $rows[0]['actions']);
-        $this->assertStringNotContainsString('dropdown', $rows[0]['actions']);
+        $this->assertStringContainsString('dropdown-menu', $rows[0]['actions']);
         $this->assertSame('Assigned Student', $rows[0]['student_name']);
         $this->assertSame('First', $rows[0]['lesson_name']);
         $this->assertSame('First', $rows[0]['instructor_name']);
@@ -140,14 +140,14 @@ class AttendancePermissionsTest extends TestCase
         $this->getJson('/attendanceSummary/one?period=invalid')->assertUnprocessable();
     }
 
-    public function test_instructor_attendance_rows_have_read_only_details_button(): void
+    public function test_instructor_attendance_rows_have_read_only_details_action_in_dropdown(): void
     {
         $this->authenticate(Role::findByName('instructor', 'web'), 'one');
         $row = $this->getJson('/api/fetch-attendances')->assertOk()->json('data.0');
 
         $this->assertStringContainsString('view-attendance-details', $row['actions']);
         $this->assertStringNotContainsString('Delete', $row['actions']);
-        $this->assertStringNotContainsString('dropdown', $row['actions']);
+        $this->assertStringContainsString('dropdown-menu', $row['actions']);
         $this->assertSame('Assigned Student', $row['student_name']);
         $this->assertSame('First', $row['lesson_name']);
         $this->assertSame('First', $row['instructor_name']);
