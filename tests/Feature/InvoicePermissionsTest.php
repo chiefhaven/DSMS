@@ -153,7 +153,9 @@ class InvoicePermissionsTest extends TestCase
         $this->authenticate($role);
 
         $this->get('/invoices')->assertOk();
-        $rows = $this->getJson('/api/fetchInvoices')->assertOk()->json('data');
+        $rows = $this->getJson('/api/fetchInvoices?draw=1&start=0&length=10&search%5Bvalue%5D=&search%5Bregex%5D=false')
+            ->assertOk()
+            ->json('data');
         $this->assertCount(1, $rows);
         $this->assertStringContainsString('K60.00', $rows[0]['balance']);
         $this->assertSame('-', $rows[0]['created_by']);
@@ -216,7 +218,9 @@ class InvoicePermissionsTest extends TestCase
         $user->setRelation('roles', collect([$role]));
         $this->actingAs($user);
 
-        $rows = $this->getJson('/api/fetchInvoices')->assertOk()->json('data');
+        $rows = $this->getJson('/api/fetchInvoices?draw=1&start=0&length=10&search%5Bvalue%5D=&search%5Bregex%5D=false')
+            ->assertOk()
+            ->json('data');
         $this->assertCount(1, $rows);
         $this->assertSame('INV-1', $rows[0]['invoice_number']);
         $search = $this->get('/search-invoice?search=INV')->assertOk();
