@@ -5,13 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Course;
 use App\Models\Instructor;
 use App\Models\Student;
-use App\Models\Invoice;
 use Illuminate\Http\Request;
 use RealRashid\SweetAlert\Facades\Alert;
 use App\Enums\ServerStatus;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
 use Mpdf\Tag\A;
+use Yajra\DataTables\Facades\DataTables;
 
 class CourseController extends Controller
 {
@@ -31,35 +31,40 @@ class CourseController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function index()
+    public function index(Request $request)
     {
-        // Fetch all courses with their related lessons, students, and invoices
-        $courses = Course::with(['lessons', 'student', 'invoice'])->get();
+        if ($request->ajax()) {
+            $courses = Course::query()
+                ->select('courses.*')
+                ->withCount([
+                    'student as active_students_count' => fn ($query) => $query->where('status', '!=', 'Finished'),
+                    'student as total_students_count',
+                ])
+                ->withSum([
+                    'lessons as theory_count' => fn ($query) => $query->whereHas(
+                        'department',
+                        fn ($department) => $department->whereRaw('LOWER(name) = ?', ['theory'])
+                    ),
+                    'lessons as practical_count' => fn ($query) => $query->whereHas(
+                        'department',
+                        fn ($department) => $department->whereRaw('LOWER(name) = ?', ['practical'])
+                    ),
+                ], 'course_lesson.lesson_quantity');
 
-        // Add theory and practical lesson counts for each course
-        $courses = $courses->map(function ($course) {
-            // Count theory lessons
-            $theoryCount = $course->lessons
-                ->where('department.name', 'theory') // Filter lessons belonging to 'Theory' department
-                ->sum('pivot.lesson_quantity'); // Use pivot table field for lesson_quantity
+            return DataTables::eloquent($courses)
+                ->editColumn('price', fn (Course $course) => 'K' . number_format((float) $course->price, 2))
+                ->editColumn('theory_count', fn (Course $course) => (int) ($course->theory_count ?? 0))
+                ->editColumn('practical_count', fn (Course $course) => (int) ($course->practical_count ?? 0))
+                ->addColumn('actions', fn (Course $course) => view('courses.partials.actions', compact('course'))->render())
+                ->rawColumns(['actions'])
+                ->only([
+                    'id', 'name', 'class', 'short_description', 'price', 'theory_count',
+                    'practical_count', 'active_students_count', 'total_students_count', 'actions',
+                ])
+                ->toJson();
+        }
 
-            // Count practical lessons
-            $practicalCount = $course->lessons
-                ->where('department.name', 'practical') // Filter lessons belonging to 'Practical' department
-                ->sum('pivot.lesson_quantity'); // Use pivot table field for lesson_quantity
-
-            // Add the counts as attributes to the course
-            $course->theory_count = $theoryCount;
-            $course->practical_count = $practicalCount;
-
-            return $course;
-        });
-
-        // Group invoices by course_id
-        $invoiceCount = Invoice::all()->groupBy('course_id');
-
-        // Pass the courses and invoice counts to the view
-        return view('courses.courses', compact('courses', 'invoiceCount'));
+        return view('courses.courses');
     }
 
     /**
@@ -117,7 +122,10 @@ class CourseController extends Controller
         //$course->theory = $post['course_theory'];
 
         $course->save();
-        Alert::toast('New course added successifully', 'success');
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Course created successfully.'], 201);
+        }
+
         return redirect()->route('courses.index')->with('message', 'New course added!');
     }
 
@@ -220,6 +228,10 @@ class CourseController extends Controller
         //$course->theory = $post['course_theory'];
 
         $course->save();
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Course updated successfully.']);
+        }
 
         return redirect()->route('courses.index')->with('message', 'Course updated successifully!');
     }
