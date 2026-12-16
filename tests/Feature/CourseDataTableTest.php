@@ -130,6 +130,25 @@ class CourseDataTableTest extends TestCase
         $this->assertSame('alpha', $view->getData()['courseId']);
     }
 
+    public function test_course_lessons_can_be_updated_from_the_edit_modal(): void
+    {
+        $this->putJson('/update-course-lesson', [
+            'courseId' => 'alpha',
+            'courseLessons' => [
+                ['id' => 'lesson-theory', 'lesson_quantity' => 4, 'order' => 2],
+                ['id' => 'lesson-practical', 'lesson_quantity' => 3, 'order' => 3],
+            ],
+        ])->assertOk()
+            ->assertJson(['message' => 'Course lessons updated successifully!']);
+
+        $this->assertDatabaseHas('course_lesson', [
+            'course_id' => 'alpha',
+            'lesson_id' => 'lesson-theory',
+            'lesson_quantity' => 4,
+            'order' => 2,
+        ]);
+    }
+
     private function fetchCourses(array $overrides = []): array
     {
         $this->app->forgetInstance('datatables.request');

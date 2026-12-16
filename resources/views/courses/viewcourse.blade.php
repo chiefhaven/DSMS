@@ -287,10 +287,10 @@
 
         const handleRowChanges = (index) => {
             const lesson = courseLessons.value[index];
-            if (!lesson) return;
+            if (!lesson?.pivot) return;
 
-            if (lesson.pivot.lesson_quantity < 1) lesson.pivot.lesson_quantity = 1;
-            if (lesson.pivot.order < 0) lesson.pivot.order = 0;
+            lesson.pivot.lesson_quantity = Math.max(1, Number.parseInt(lesson.pivot.lesson_quantity, 10) || 1);
+            lesson.pivot.order = Math.max(0, Number.parseInt(lesson.pivot.order, 10) || 0);
         };
 
         const fetchCourseDetails = async (courseId) => {

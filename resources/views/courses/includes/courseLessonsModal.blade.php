@@ -20,8 +20,6 @@
                                     id="lesson"
                                     name="lesson"
                                     v-model="lessonName"
-                                    @input="lessonSearch()"
-                                    @blur="onLessonChange($event)"
                                     placeholder="Start typing to search lesson..."
                                     required
                                 >
@@ -58,10 +56,11 @@
                                     <input
                                         type="number"
                                         name="lesson_quantities[]"
-                                        v-model="lesson_quantities[index]"
+                                        v-model.number="lesson.pivot.lesson_quantity"
                                         min="1"
+                                        step="1"
                                         class="form-control"
-                                        @input="handleRowChanges(index)"
+                                        @change="handleRowChanges(index)"
                                     />
                                 </div>
                                 <div v-else>
@@ -73,10 +72,11 @@
                                     <input
                                         type="number"
                                         name="lesson_orders[]"
-                                        v-model="lesson_orders[index]"
-                                        min="1"
+                                        v-model.number="lesson.pivot.order"
+                                        min="0"
+                                        step="1"
                                         class="form-control"
-                                        @input="handleRowChanges(index)"
+                                        @change="handleRowChanges(index)"
                                         v-if="showActions"
                                     />
                                 </div>
@@ -104,10 +104,10 @@
                         <button type="button" v-if="showCourseLessons" class="btn btn-alt-secondary rounded-pill px-4" @click="closeForm">Cancel</button>
                     </x-slot:cancel>
                     @can('edit course lessons')
-                    <button type="submit" v-if="showCourseLessons" class="btn btn-primary rounded-pill px-4" @click="updateCourseLessons">
+                    <button type="button" v-if="showCourseLessons" class="btn btn-primary rounded-pill px-4" @click="updateCourseLessons">
                         Edit
                     </button>
-                    <button type="submit" v-if="showActions" class="btn btn-primary rounded-pill px-4" @click="saveCourseLessons">
+                    <button type="button" v-if="showActions" class="btn btn-primary rounded-pill px-4" @click="saveCourseLessons">
                         Save
                     </button>
                     @endcan
