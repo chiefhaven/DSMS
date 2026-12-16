@@ -173,8 +173,9 @@ class CourseController extends Controller
      * @param  \App\Models\Course  $course
      * @return \Illuminate\Http\Response
      */
-    public function showPage(Course $course)
+    public function showPage($id)
     {
+        $course = Course::findOrFail($id);
         $courseId = $course->getKey();
 
         return view('courses.viewcourse', compact('courseId'));

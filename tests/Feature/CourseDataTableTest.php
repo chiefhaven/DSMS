@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\CourseController;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -94,6 +95,8 @@ class CourseDataTableTest extends TestCase
         $this->assertSame(1, $page['data'][0]['active_students_count']);
         $this->assertSame(2, $page['data'][0]['total_students_count']);
         $this->assertStringContainsString('dropdown-menu', $page['data'][0]['actions']);
+        $this->assertStringContainsString('href="' . route('courses.show', 'alpha') . '"', $page['data'][0]['actions']);
+        $this->assertStringContainsString('>View', $page['data'][0]['actions']);
 
         $lastPage = $this->fetchCourses(['start' => 1, 'length' => 1]);
         $this->assertSame(['beta'], array_column($lastPage['data'], 'id'));
@@ -117,6 +120,14 @@ class CourseDataTableTest extends TestCase
         $this->putJson('/updatecourse', ['course_id' => 'alpha'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['course_name', 'course_description', 'course_price', 'course_code']);
+    }
+
+    public function test_course_detail_action_resolves_the_requested_course_id(): void
+    {
+        $view = app(CourseController::class)->showPage('alpha');
+
+        $this->assertSame('courses.viewcourse', $view->name());
+        $this->assertSame('alpha', $view->getData()['courseId']);
     }
 
     private function fetchCourses(array $overrides = []): array
