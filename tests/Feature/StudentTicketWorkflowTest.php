@@ -9,7 +9,6 @@ use App\Services\StudentTicketNotificationService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -296,7 +295,7 @@ class StudentTicketWorkflowTest extends TestCase
             ->assertSee('Response time: 30m');
     }
 
-    public function test_ticket_notification_email_failure_is_logged_without_failing_database_notification(): void
+    public function test_ticket_notification_is_queued_for_database_and_email_delivery(): void
     {
         [, $studentProfile] = $this->createStudent('Taylor Student');
         [$admin] = $this->createUserWithRole('Admin', 'admin');
@@ -306,29 +305,16 @@ class StudentTicketWorkflowTest extends TestCase
             'subject' => 'Need help',
             'status' => 'open',
         ]);
-        $mailException = new \RuntimeException('SMTP unavailable');
-
-        Notification::shouldReceive('sendNow')
-            ->once()
-            ->with($admin, \Mockery::type(StudentTicketNotification::class), ['database']);
-        Notification::shouldReceive('sendNow')
-            ->once()
-            ->with($admin, \Mockery::type(StudentTicketNotification::class), ['mail'])
-            ->andThrow($mailException);
-        Log::shouldReceive('error')
-            ->once()
-            ->with('Ticket notification email failed.', \Mockery::on(function (array $context) use ($ticket, $admin, $mailException) {
-                return $context['ticket_id'] === $ticket->id
-                    && $context['recipient_id'] === $admin->id
-                    && $context['exception'] === $mailException;
-            }));
-
         app(StudentTicketNotificationService::class)->notifyAssignee(
             $admin,
             $ticket,
             'Ticket assigned',
             'You have been assigned this ticket.'
         );
+
+        Notification::assertSentTo($admin, StudentTicketNotification::class, function ($notification, $channels) {
+            return $channels === ['database', 'mail'];
+        });
     }
 
     public function test_admin_ticket_list_supports_server_side_datatables_search_and_status_filter(): void

@@ -7,6 +7,7 @@ use App\Models\Administrator;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Student;
+use App\Jobs\SendSmsMessage;
 use App\Notifications\StudentAccountSetup;
 use App\Notifications\InvoiceWorkflowNotification;
 use App\Notifications\InvoiceCreatorStatusNotification;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Http\UploadedFile;
 use Spatie\Permission\Models\Permission;
@@ -151,7 +153,9 @@ class InvoicePermissionsTest extends TestCase
         $this->authenticate($role);
 
         $this->get('/invoices')->assertOk();
-        $rows = $this->getJson('/api/fetchInvoices')->assertOk()->json('data');
+        $rows = $this->getJson('/api/fetchInvoices?draw=1&start=0&length=10&search%5Bvalue%5D=&search%5Bregex%5D=false')
+            ->assertOk()
+            ->json('data');
         $this->assertCount(1, $rows);
         $this->assertStringContainsString('K60.00', $rows[0]['balance']);
         $this->assertSame('-', $rows[0]['created_by']);
@@ -172,6 +176,78 @@ class InvoicePermissionsTest extends TestCase
         $html = view('layouts.partials.main_nav')->render();
         $this->assertStringContainsString('Invoice', $html);
         $this->assertStringNotContainsString('All students', $html);
+    }
+
+    public function test_instructor_invoice_access_is_limited_to_assigned_students(): void
+    {
+        Schema::create('instructors', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->softDeletes();
+        });
+        Schema::create('classroom_instructor', function (Blueprint $table) {
+            $table->string('classroom_id');
+            $table->string('instructor_id');
+        });
+        Schema::table('users', fn (Blueprint $table) => $table->string('instructor_id')->nullable());
+        Schema::table('fleets', fn (Blueprint $table) => $table->string('instructor_id')->nullable());
+        Schema::table('students', function (Blueprint $table) {
+            $table->string('fleet_id')->nullable();
+            $table->string('classroom_id')->nullable();
+        });
+
+        DB::table('instructors')->insert(['id' => 'instructor-1']);
+        DB::table('fleets')->insert(['id' => 'fleet-1', 'instructor_id' => 'instructor-1']);
+        DB::table('students')->where('id', self::STUDENT)->update(['fleet_id' => 'fleet-1']);
+        DB::table('students')->insert([
+            'id' => '00000000-0000-4000-8000-000000000012',
+            'fname' => 'Unassigned',
+            'sname' => 'Student',
+            'course_id' => 'course-1',
+        ]);
+        $unassignedInvoice = (array) DB::table('invoices')->where('id', 1)->first();
+        $unassignedInvoice['id'] = 2;
+        $unassignedInvoice['invoice_number'] = 'INV-2';
+        $unassignedInvoice['student_id'] = '00000000-0000-4000-8000-000000000012';
+        DB::table('invoices')->insert($unassignedInvoice);
+
+        $role = Role::findByName('instructor', 'web');
+        $role->givePermissionTo(['view invoices', 'download invoices']);
+        $user = new User();
+        $user->id = '00000000-0000-4000-8000-000000000099';
+        $user->instructor_id = 'instructor-1';
+        $user->setRelation('roles', collect([$role]));
+        $this->actingAs($user);
+
+        $rows = $this->getJson('/api/fetchInvoices?draw=1&start=0&length=10&search%5Bvalue%5D=&search%5Bregex%5D=false')
+            ->assertOk()
+            ->json('data');
+        $this->assertCount(1, $rows);
+        $this->assertSame('INV-1', $rows[0]['invoice_number']);
+        $search = $this->get('/search-invoice?search=INV')->assertOk();
+        $this->assertSame(1, $search->viewData('invoices')->total());
+        $this->get('/view-invoice/2')->assertNotFound();
+        $this->getJson('/api/invoice-view/INV-2')->assertNotFound();
+        $this->get('/invoice-pdf/2')->assertNotFound();
+        $this->get('/e8704ed2-d90e-41ca-9143/2')->assertNotFound();
+
+        $userWithoutInstructorProfile = new User();
+        $userWithoutInstructorProfile->id = '00000000-0000-4000-8000-000000000098';
+        $userWithoutInstructorProfile->setRelation('roles', collect([$role]));
+        $this->actingAs($userWithoutInstructorProfile);
+        $this->getJson('/api/fetchInvoices')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_invoice_list_handles_a_missing_course_relation(): void
+    {
+        $role = Role::create(['name' => 'invoice-reader', 'guard_name' => 'web']);
+        $role->givePermissionTo('view invoices');
+        $this->authenticate($role);
+        DB::table('courses')->where('id', 'course-1')->update(['deleted_at' => now()]);
+
+        $response = $this->getJson('/api/fetchInvoices?draw=1&start=0&length=10&search%5Bvalue%5D=&search%5Bregex%5D=false')
+            ->assertOk();
+
+        $this->assertSame('-', $response->json('data.0.course'));
     }
 
     public function test_own_invoice_permission_limits_invoice_lists_and_details_to_linked_student(): void
@@ -438,7 +514,7 @@ class InvoicePermissionsTest extends TestCase
         });
     }
 
-    public function test_first_enrollment_sends_a_working_setup_link_without_resetting_existing_password(): void
+    public function test_first_enrollment_queues_a_working_setup_link_without_resetting_existing_password(): void
     {
         $this->prepareEnrollment();
         $data = ['student' => self::STUDENT, 'course' => 'Driving', 'discount' => 0, 'paid_amount' => 0];
@@ -476,12 +552,12 @@ class InvoicePermissionsTest extends TestCase
             return str_contains(implode(' ', $mail->introLines), $user->email);
         });
         $this->assertStringStartsWith('https://school.example/reset-password/', $url);
-        Http::assertSent(function ($request) use ($url, $user) {
-            return $request->url() === 'https://sms.example/sms/send'
-                && $request['recipient'] === '265991234567'
-                && str_contains($request['message'], $user->email)
-                && str_contains($request['message'], $url);
+        Queue::assertPushed(SendSmsMessage::class, function (SendSmsMessage $job) use ($url, $user): bool {
+            return $job->destination === '265991234567'
+                && str_contains($job->message, $user->email)
+                && str_contains($job->message, $url);
         });
+        Http::assertNothingSent();
         $token = basename(parse_url($url, PHP_URL_PATH));
         $this->assertTrue(Password::broker()->tokenExists($user, $token));
 
@@ -489,7 +565,7 @@ class InvoicePermissionsTest extends TestCase
         $this->authenticate(Role::findByName('enrollment-clerk', 'web'));
         $this->post('/store-invoice', $data)->assertRedirect();
         Notification::assertSentToTimes($user, StudentAccountSetup::class, 1);
-        Http::assertSentCount(1);
+        Http::assertNothingSent();
         $this->assertTrue(Password::broker()->tokenExists($user, $token));
 
         auth()->logout();
@@ -510,7 +586,7 @@ class InvoicePermissionsTest extends TestCase
         });
     }
 
-    public function test_enrollment_warns_when_text_fails_but_still_sends_email(): void
+    public function test_enrollment_queues_text_without_waiting_for_provider_delivery(): void
     {
         $this->prepareEnrollment(500);
         $this->post('/store-invoice', [
@@ -526,10 +602,12 @@ class InvoicePermissionsTest extends TestCase
         $this->authenticate($approverRole);
         $response = $this->patch(route('invoices.approve', $invoice))->assertRedirect();
         $alert = json_decode($response->getSession()->get('alert.config'), true);
-        $this->assertSame('warning', $alert['icon']);
-        $this->assertStringContainsString('could not be sent by text', $alert['title']);
+        $this->assertSame('success', $alert['icon']);
+        $this->assertStringNotContainsString('could not be sent by text', $alert['title']);
         $student = Student::findOrFail(self::STUDENT);
         Notification::assertSentTo($student->user, StudentAccountSetup::class);
+        Queue::assertPushed(SendSmsMessage::class);
+        Http::assertNothingSent();
         $this->assertTrue(Hash::check('existing-password', $student->user->password));
     }
 
@@ -803,7 +881,8 @@ class InvoicePermissionsTest extends TestCase
         $student = Student::findOrFail(self::STUDENT);
         $this->assertSame(['email'], app(StudentAccountSetupDelivery::class)->send($student));
         Notification::assertNotSentTo($student->user, StudentAccountSetup::class);
-        Http::assertSentCount(1);
+        Queue::assertPushed(SendSmsMessage::class);
+        Http::assertNothingSent();
     }
 
     private function prepareEnrollment(int $smsStatus = 200): void
@@ -816,6 +895,7 @@ class InvoicePermissionsTest extends TestCase
             'mail.default' => 'smtp',
         ]);
         Notification::fake();
+        Queue::fake();
         Http::fake(['*' => Http::response([], $smsStatus)]);
         Schema::table('courses', fn (Blueprint $table) => $table->decimal('price')->default(0));
         Schema::table('students', function (Blueprint $table) {

@@ -32,6 +32,14 @@ class Invoice extends Model
 
     public function scopeReadableBy(Builder $query, User $user): Builder
     {
+        if ($user->hasRole('instructor')) {
+            $instructor = $user->instructor;
+
+            return $instructor
+                ? $query->whereIn('student_id', $instructor->assignedStudents()->select('students.id'))
+                : $query->whereRaw('1 = 0');
+        }
+
         if ($user->canAny(['view invoices', 'review invoices', 'approve invoices'])) {
             return $query;
         }

@@ -17,7 +17,7 @@
             <div class="row">
                 <div class="col-lg-12 col-xl-12">
                     <div id="invoiceCreationForm">
-                    <form class="mb-5" action="{{ route('invoices.store') }}" method="post" enctype="multipart/form-data" onsubmit="disableSubmit(this)">
+                    <form class="mb-5" action="{{ route('invoices.store') }}" method="post" enctype="multipart/form-data" @submit.prevent="disableSubmit">
                             @csrf
                             <input type="text" class="form-control" id="student" name="student" placeholder="Student" value="{{$student->id}}" hidden>
 
@@ -87,29 +87,6 @@
     </div>
   </div>
   <!-- END Hero -->
-  <script>
-    $(document).ready(function() {
-        var today = new Date();
-        var day = ("0" + today.getDate()).slice(-2); // Get day with leading zero
-        var month = ("0" + (today.getMonth() + 1)).slice(-2); // Get month with leading zero (Months are zero-based)
-        var year = today.getFullYear();
-
-        // Set the datepicker
-        $("#date_created").datepicker({
-            format: "dd-mm-yyyy",
-            autoclose: true,
-            todayHighlight: true
-        }).datepicker('setDate', day + '-' + month + '-' + year);
-
-        // Set the datepicker
-        $("#invoice_due_date").datepicker({
-            format: "dd-mm-yyyy",
-            autoclose: true,
-            todayHighlight: true
-        }).datepicker('setDate', day + '-' + month + '-' + year);
-    });
-  </script>
-
     <script>
         const invoiceCreationForm = createApp({
             setup() {
@@ -150,6 +127,51 @@
                     }
                 });
 
+                const disableSubmit = (event) => {
+                    const button = event.currentTarget.querySelector('button[type="submit"]');
+                    if (button) {
+                        button.disabled = true;
+                        button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+                    }
+                    event.currentTarget.submit();
+                };
+
+                onMounted(() => {
+                    const today = new Date();
+                    const day = String(today.getDate()).padStart(2, '0');
+                    const month = String(today.getMonth() + 1).padStart(2, '0');
+                    const year = today.getFullYear();
+                    const date = `${day}-${month}-${year}`;
+
+                    $('#date_created').datepicker({
+                        format: 'dd-mm-yyyy',
+                        autoclose: true,
+                        todayHighlight: true
+                    }).datepicker('setDate', date);
+
+                    $('#invoice_due_date').datepicker({
+                        format: 'dd-mm-yyyy',
+                        autoclose: true,
+                        todayHighlight: true
+                    }).datepicker('setDate', date);
+                });
+
+                @if(session('message') || $errors->any())
+                    onMounted(() => {
+                        const validationErrors = @json($errors->all());
+                        const isError = validationErrors.length > 0;
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: isError ? 'error' : 'success',
+                            text: isError ? validationErrors.join(' ') : @json(session('message')),
+                            showConfirmButton: false,
+                            timer: 5500,
+                            timerProgressBar: true
+                        });
+                    });
+                @endif
+
                 return {
                     paidAmount,
                     discount,
@@ -160,38 +182,12 @@
                     transactionNumber,
                     paymentProofInput,
                     paymentProofRequired,
-                    nonCashPaymentRequired
+                    nonCashPaymentRequired,
+                    disableSubmit
                 };
             }
         });
         invoiceCreationForm.mount('#invoiceCreationForm');
 
-        function disableSubmit(form) {
-            const button = form.querySelector('button[type="submit"]');
-            if (button) {
-                button.disabled = true;
-                button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
-            }
-            return true; // continue submitting
-        }
     </script>
-    @if(session('message') || $errors->any())
-        @push('scripts')
-            <script>
-                document.addEventListener('DOMContentLoaded', function () {
-                    const validationErrors = @json($errors->all());
-                    const isError = validationErrors.length > 0;
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: isError ? 'error' : 'success',
-                        text: isError ? validationErrors.join(' ') : @json(session('message')),
-                        showConfirmButton: false,
-                        timer: 5500,
-                        timerProgressBar: true
-                    });
-                });
-            </script>
-        @endpush
-    @endif
 @endsection

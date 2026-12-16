@@ -49,7 +49,7 @@
                                                     </a>
                                                     @endcan
                                                     @can('delete roles')
-                                                    <form method="POST" action="{{ route('roles.destroy', $role) }}" onsubmit="return confirm('Delete role {{ $role->name }}?')">
+                                                    <form method="POST" action="{{ route('roles.destroy', $role) }}" data-confirm="Delete role {{ $role->name }}?">
                                                         @csrf
                                                         @method('DELETE')
                                                         <button class="dropdown-item text-danger" type="submit">
@@ -74,4 +74,32 @@
             </div>
         </div>
     </div>
+    <div id="roles-vue-app" class="d-none"></div>
+    <script>
+        Vue.createApp({
+            setup() {
+                const { onMounted, onUnmounted } = Vue;
+                let forms = [];
+
+                const handleConfirm = (event) => {
+                    event.preventDefault();
+
+                    if (window.confirm(event.currentTarget.dataset.confirm)) {
+                        event.currentTarget.submit();
+                    }
+                };
+
+                onMounted(() => {
+                    forms = Array.from(document.querySelectorAll('form[data-confirm]'));
+                    forms.forEach((form) => form.addEventListener('submit', handleConfirm));
+                });
+
+                onUnmounted(() => {
+                    forms.forEach((form) => form.removeEventListener('submit', handleConfirm));
+                });
+
+                return () => null;
+            },
+        }).mount('#roles-vue-app');
+    </script>
 @endsection

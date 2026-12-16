@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Vite;
 use App\Models\Sanctum\PersonalAccessToken;
+use App\Notifications\Channels\TemplateMailChannel;
 use App\Services\MbiraSyncService;
+use Illuminate\Notifications\Channels\MailChannel;
 use Laravel\Sanctum\Sanctum;
 
 
@@ -18,7 +21,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        //
+        $this->app->bind(MailChannel::class, TemplateMailChannel::class);
     }
 
     /**
@@ -28,6 +31,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        if ($this->app->environment('production')) {
+            Vite::useHotFile(storage_path('framework/vite.hot'));
+        }
+
         Schema::defaultStringLength(191);
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
         date_default_timezone_set('Africa/Blantyre');

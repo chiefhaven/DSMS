@@ -138,6 +138,13 @@
 @endphp
 <!-- Hero -->
 <div class=""  id="student">
+    @can('assign students')
+        @if($student->invoice?->status === 'approved' && $student->course_id !== null)
+            @include('students.partials.assignCarModal')
+            @include('students.partials.assignClassRoomModal')
+        @endif
+    @endcan
+
     @can('record fee payments')
         @if (isset($student->invoice))
             <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
@@ -215,7 +222,6 @@
     <div class="bg-body-light">
         <div class="content content-full">
             <div>
-                <a class="fs-sm text-muted" href="{{ url('/students') }}"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Back to students</a>
                 <div class="d-flex align-items-center gap-2">
                     <h1 class="fs-4 fw-semibold mt-2 mb-1 flex-grow-1">{{$student->fname}} {{$student->mname}} {{$student->sname}}</h1>
                     <x-actions-dropdown class="flex-shrink-0">
@@ -656,12 +662,6 @@
     </div>
     </div>
 
-    @can('assign students')
-        @if($student->invoice?->status === 'approved' && $student->course_id !== null)
-            @include('students.partials.assignCarModal')
-            @include('students.partials.assignClassRoomModal')
-        @endif
-    @endcan
 </div>
 
 @can('change student status')
@@ -729,97 +729,6 @@
         </div>
     </div>
     @include('students.partials.trnCamera')
-    <script>
-        (function () {
-        const editStudentTrnForm = document.getElementById('editStudentTrnForm');
-        const editStudentTrnInput = document.getElementById('editStudentTrnInput');
-        const editStudentTrnError = document.getElementById('editStudentTrnError');
-        const canEnterStudentTrn = @json(auth()->user()->can('enter student TRN'));
-        const canEditStudentTrn = @json(auth()->user()->can('edit student TRN'));
-
-        editStudentTrnInput.addEventListener('input', function () {
-            editStudentTrnInput.classList.remove('is-invalid');
-            editStudentTrnError.textContent = '';
-            editStudentTrnError.classList.remove('d-block');
-        });
-
-        editStudentTrnForm.addEventListener('submit', async function (event) {
-            event.preventDefault();
-            if (!window.studentTrnCamera.isPictureStep()) {
-                window.studentTrnCamera.goToPictureStep();
-                return;
-            }
-            if (!window.studentTrnCamera.hasPicture()) {
-                window.studentTrnCamera.showPictureError('Please take a TRN picture before saving.');
-                return;
-            }
-            const submitButton = editStudentTrnForm.querySelector('button[type="submit"]');
-            submitButton.disabled = true;
-            editStudentTrnInput.classList.remove('is-invalid');
-            editStudentTrnError.textContent = '';
-            editStudentTrnError.classList.remove('d-block');
-
-            try {
-                const formData = new FormData(editStudentTrnForm);
-                const capturedPicture = window.studentTrnCamera.getCapturedPicture();
-                if (capturedPicture) formData.set('trn_picture', capturedPicture);
-                window.studentTrnCamera.stopCamera();
-                const response = await axios.post(editStudentTrnForm.action, formData, {
-                    headers: {
-                        Accept: 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-                    }
-                });
-                editStudentTrnInput.value = response.data.trn || '';
-                document.getElementById('studentTrnDisplay').textContent = `TRN: ${response.data.trn || '-'}`;
-                window.studentTrnCamera.updatePreview(response.data.trn_picture_url, true);
-                window.studentTrnCamera.clearCapturedPicture();
-                const hasTrn = response.data.trn !== null && response.data.trn !== '';
-                const actionButton = document.getElementById('editStudentTrnAction');
-                if (actionButton && (hasTrn ? !canEditStudentTrn : !canEnterStudentTrn)) {
-                    actionButton.remove();
-                } else if (actionButton) {
-                    actionButton.innerHTML = '<i class="nav-main-link-icon fas fa-id-card"></i>' + (hasTrn ? 'Edit TRN' : 'Enter TRN');
-                }
-                bootstrap.Modal.getOrCreateInstance(document.getElementById('editStudentTrnModal')).hide();
-                Swal.fire({
-                    toast: true,
-                    position: 'top-end',
-                    icon: 'success',
-                    title: response.data.message,
-                    showConfirmButton: false,
-                    timer: 3000,
-                    timerProgressBar: true
-                });
-            } catch (error) {
-                const validationMessage = error.response?.data?.errors?.trn?.[0];
-                const pictureValidationMessage = error.response?.data?.errors?.trn_picture?.[0];
-                if (error.response?.status === 422) {
-                    if (validationMessage) {
-                        window.studentTrnCamera.showStep(1);
-                        editStudentTrnInput.classList.add('is-invalid');
-                        editStudentTrnError.textContent = validationMessage;
-                        editStudentTrnError.classList.add('d-block');
-                    }
-                    if (pictureValidationMessage) {
-                        window.studentTrnCamera.showPictureError(pictureValidationMessage);
-                    }
-                } else {
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'error',
-                        title: error.response?.data?.message || 'Unable to update the student TRN.',
-                        showConfirmButton: false,
-                        timer: 4000
-                    });
-                }
-            } finally {
-                submitButton.disabled = false;
-            }
-        });
-        })();
-    </script>
 @endif
 
 <script setup>
@@ -1182,7 +1091,7 @@
 
                 if (response.status === 200) {
                     //close modal
-                    $('#paymentModal').modal('hide');
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('paymentModal')).hide();
 
                     //Show success toast or alert
                     notification(response.data.message || 'Payment submitted for review.', 'success')
@@ -1296,44 +1205,183 @@
     viewStudent.mount('#student')
 </script>
 
-<script>
-    $('.delete-confirm').on('click', function (e) {
-        e.preventDefault();
-        var form = $(this).closest('form');
-        var transactionId = $(this).data('transaction-id');
+@if ($canManageStudentTrn)
+    <div id="student-trn-submit-vue-app" hidden></div>
+    <script>
+        Vue.createApp({
+            setup() {
+                const { onMounted, onUnmounted } = Vue;
+                const form = document.getElementById('editStudentTrnForm');
+                const input = document.getElementById('editStudentTrnInput');
+                const errorMessage = document.getElementById('editStudentTrnError');
+                const canEnterStudentTrn = @json(auth()->user()->can('enter student TRN'));
+                const canEditStudentTrn = @json(auth()->user()->can('edit student TRN'));
 
-        Swal.fire({
-            title: 'Delete Payment',
-            text: 'Are you sure you want to delete transaction number ' + transactionId + '?',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Delete'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                form.submit();
+                const handleInput = () => {
+                    input.classList.remove('is-invalid');
+                    errorMessage.textContent = '';
+                    errorMessage.classList.remove('d-block');
+                };
+
+                const handleSubmit = async (event) => {
+                    event.preventDefault();
+                    if (!window.studentTrnCamera.isPictureStep()) {
+                        window.studentTrnCamera.goToPictureStep();
+                        return;
+                    }
+                    if (!window.studentTrnCamera.hasPicture()) {
+                        window.studentTrnCamera.showPictureError('Please take a TRN picture before saving.');
+                        return;
+                    }
+
+                    const submitButton = form.querySelector('button[type="submit"]');
+                    submitButton.disabled = true;
+                    input.classList.remove('is-invalid');
+                    errorMessage.textContent = '';
+                    errorMessage.classList.remove('d-block');
+
+                    try {
+                        const formData = new FormData(form);
+                        const capturedPicture = window.studentTrnCamera.getCapturedPicture();
+                        if (capturedPicture) formData.set('trn_picture', capturedPicture);
+                        window.studentTrnCamera.stopCamera();
+
+                        const response = await axios.post(form.action, formData, {
+                            headers: {
+                                Accept: 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                            }
+                        });
+
+                        input.value = response.data.trn || '';
+                        document.getElementById('studentTrnDisplay').textContent = `TRN: ${response.data.trn || '-'}`;
+                        window.studentTrnCamera.updatePreview(response.data.trn_picture_url, true);
+                        window.studentTrnCamera.clearCapturedPicture();
+
+                        const hasTrn = response.data.trn !== null && response.data.trn !== '';
+                        const actionButton = document.getElementById('editStudentTrnAction');
+                        if (actionButton && (hasTrn ? !canEditStudentTrn : !canEnterStudentTrn)) {
+                            actionButton.remove();
+                        } else if (actionButton) {
+                            actionButton.innerHTML = '<i class="nav-main-link-icon fas fa-id-card"></i>' + (hasTrn ? 'Edit TRN' : 'Enter TRN');
+                        }
+
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('editStudentTrnModal')).hide();
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'success',
+                            title: response.data.message,
+                            showConfirmButton: false,
+                            timer: 3000,
+                            timerProgressBar: true
+                        });
+                    } catch (error) {
+                        const validationMessage = error.response?.data?.errors?.trn?.[0];
+                        const pictureValidationMessage = error.response?.data?.errors?.trn_picture?.[0];
+                        if (error.response?.status === 422) {
+                            if (validationMessage) {
+                                window.studentTrnCamera.showStep(1);
+                                input.classList.add('is-invalid');
+                                errorMessage.textContent = validationMessage;
+                                errorMessage.classList.add('d-block');
+                            }
+                            if (pictureValidationMessage) {
+                                window.studentTrnCamera.showPictureError(pictureValidationMessage);
+                            }
+                        } else {
+                            Swal.fire({
+                                toast: true,
+                                position: 'top-end',
+                                icon: 'error',
+                                title: error.response?.data?.message || 'Unable to update the student TRN.',
+                                showConfirmButton: false,
+                                timer: 4000
+                            });
+                        }
+                    } finally {
+                        submitButton.disabled = false;
+                    }
+                };
+
+                onMounted(() => {
+                    if (!form || !input || !errorMessage || !window.studentTrnCamera) {
+                        throw new Error('Student TRN form is not initialized.');
+                    }
+                    input.addEventListener('input', handleInput);
+                    form.addEventListener('submit', handleSubmit);
+                });
+
+                onUnmounted(() => {
+                    input?.removeEventListener('input', handleInput);
+                    form?.removeEventListener('submit', handleSubmit);
+                });
+
+                return () => null;
             }
-        });
-    });
-</script>
+        }).mount('#student-trn-submit-vue-app');
+    </script>
+@endif
 
+<div id="student-delete-confirm-vue-app" hidden></div>
 <script>
-    $('.delete-invoice').on('click', function (e) {
-        e.preventDefault();
-        const invoiceId = $(this).data('invoice-id'); // force string
-        const form = $(this).closest('form');
+    Vue.createApp({
+        setup() {
+            const { onMounted, onUnmounted } = Vue;
+            const studentRoot = document.getElementById('student');
 
-        Swal.fire({
-            title: 'Delete Invoice #'+ invoiceId,
-            text: 'This will unenroll student from course!',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Delete',
-            confirmButtonColor: '#d33',
-        }).then((result) => {
-            if (result.isConfirmed) {
-                form.submit();
-            }
-        });
-    });
+            const handleDeleteClick = (event) => {
+                const trigger = event.target instanceof Element
+                    ? event.target.closest('.delete-confirm, .delete-invoice')
+                    : null;
+                if (!trigger || !studentRoot.contains(trigger)) return;
+
+                event.preventDefault();
+                const form = trigger.closest('form');
+                if (!form) {
+                    throw new Error('Delete confirmation form was not found.');
+                }
+
+                if (trigger.matches('.delete-confirm')) {
+                    const transactionId = trigger.dataset.transactionId;
+                    Swal.fire({
+                        title: 'Delete Payment',
+                        text: 'Are you sure you want to delete transaction number ' + transactionId + '?',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonText: 'Delete'
+                    }).then((result) => {
+                        if (result.isConfirmed) form.submit();
+                    });
+                    return;
+                }
+
+                const invoiceId = trigger.dataset.invoiceId;
+                Swal.fire({
+                    title: 'Delete Invoice #' + invoiceId,
+                    text: 'This will unenroll student from course!',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Delete',
+                    confirmButtonColor: '#d33',
+                }).then((result) => {
+                    if (result.isConfirmed) form.submit();
+                });
+            };
+
+            onMounted(() => {
+                if (!studentRoot) {
+                    throw new Error('Student page content was not found.');
+                }
+                studentRoot.addEventListener('click', handleDeleteClick);
+            });
+
+            onUnmounted(() => {
+                studentRoot?.removeEventListener('click', handleDeleteClick);
+            });
+
+            return () => null;
+        }
+    }).mount('#student-delete-confirm-vue-app');
 </script>
 @endsection

@@ -9,8 +9,7 @@
     <div class="row g-4">
         <div class="col-md-4">
             <div class="form-floating">
-                <select class="form-select @error('bank_name') is-invalid @enderror" id="bank_name" name="bank_name"
-                        onchange="filterBankBranchOptions(true)">
+                <select class="form-select @error('bank_name') is-invalid @enderror" id="bank_name" name="bank_name">
                     <option value="">Select bank</option>
                     @foreach ($bankDirectory as $bankName => $bankData)
                         <option value="{{ $bankName }}" {{ (string) $selectedBank === (string) $bankName ? 'selected' : '' }}>
@@ -83,23 +82,47 @@
     </div>
 </div>
 
+<div id="bank-account-vue-app" class="d-none"></div>
 <script>
-    function filterBankBranchOptions(resetInvalidSelection) {
-        const bankSelect = document.getElementById('bank_name');
-        const branchSelect = document.getElementById('bank_branch');
-        if (!bankSelect || !branchSelect) return;
-        const selectedOption = branchSelect.options[branchSelect.selectedIndex];
+    Vue.createApp({
+        setup() {
+            const { onMounted, onUnmounted } = Vue;
+            let bankSelect = null;
+            let branchSelect = null;
 
-        if (resetInvalidSelection && selectedOption && selectedOption.value
-            && selectedOption.dataset.bank !== bankSelect.value) {
-            branchSelect.value = '';
-        }
+            const filterBankBranchOptions = (resetInvalidSelection) => {
+                if (!bankSelect || !branchSelect) {
+                    return;
+                }
 
-        Array.from(branchSelect.options).forEach((option) => {
-            if (!option.value) return;
-            option.hidden = option.dataset.bank !== bankSelect.value;
-        });
-    }
+                const selectedOption = branchSelect.options[branchSelect.selectedIndex];
+                if (resetInvalidSelection && selectedOption && selectedOption.value
+                    && selectedOption.dataset.bank !== bankSelect.value) {
+                    branchSelect.value = '';
+                }
 
-    filterBankBranchOptions(false);
+                Array.from(branchSelect.options).forEach((option) => {
+                    if (!option.value) {
+                        return;
+                    }
+                    option.hidden = option.dataset.bank !== bankSelect.value;
+                });
+            };
+
+            const handleBankChange = () => filterBankBranchOptions(true);
+
+            onMounted(() => {
+                bankSelect = document.getElementById('bank_name');
+                branchSelect = document.getElementById('bank_branch');
+                bankSelect?.addEventListener('change', handleBankChange);
+                filterBankBranchOptions(false);
+            });
+
+            onUnmounted(() => {
+                bankSelect?.removeEventListener('change', handleBankChange);
+            });
+
+            return () => null;
+        },
+    }).mount('#bank-account-vue-app');
 </script>

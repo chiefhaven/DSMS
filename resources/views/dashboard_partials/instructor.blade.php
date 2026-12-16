@@ -240,137 +240,133 @@
 
 </div>
 
+<div id="instructor-attendance-chart-vue-app"></div>
+
 @push('scripts')
 <script>
-    $(function () {
-        loadAttendanceChart();
-    });
+    Vue.createApp({
+        setup() {
+            const { onMounted, onUnmounted } = Vue;
+            let canvas = null;
 
-    async function loadAttendanceChart() {
-        const canvas = document.getElementById('attendancesChart');
-        const errorElement = document.getElementById('attendanceChartError');
-
-        if (!canvas || typeof Chart === 'undefined') {
-            showChartError();
-            return;
-        }
-
-        try {
-            const response = await fetch(
-                '/instructorSummaryData',
-                {
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    credentials: 'same-origin'
+            const showChartError = () => {
+                const errorElement = document.getElementById('attendanceChartError');
+                if (errorElement) {
+                    errorElement.classList.remove('d-none');
                 }
-            );
+            };
 
-            if (!response.ok) {
-                throw new Error(
-                    `Attendance request failed: ${response.status}`
-                );
-            }
+            const loadAttendanceChart = async () => {
+                canvas = document.getElementById('attendancesChart');
 
-            const data = await response.json();
+                if (!canvas || typeof Chart === 'undefined') {
+                    showChartError();
+                    return;
+                }
 
-            if (!Array.isArray(data)) {
-                throw new Error('Invalid attendance response.');
-            }
-
-            const labels = data.map(item => item.date);
-            const attendanceCounts = data.map(
-                item => Number(item.count) || 0
-            );
-
-            const existingChart = Chart.getChart(canvas);
-
-            if (existingChart) {
-                existingChart.destroy();
-            }
-
-            new Chart(canvas, {
-                type: 'line',
-
-                data: {
-                    labels: labels,
-
-                    datasets: [{
-                        label: 'Your Attendances',
-                        data: attendanceCounts,
-
-                        borderColor: 'rgba(255, 159, 64, 0.9)',
-                        backgroundColor: 'rgba(255, 159, 64, 0.15)',
-
-                        borderWidth: 3,
-                        pointRadius: 3,
-                        pointHoverRadius: 5,
-
-                        fill: true,
-                        tension: 0.3
-                    }]
-                },
-
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-
-                    interaction: {
-                        intersect: false,
-                        mode: 'index'
-                    },
-
-                    plugins: {
-                        legend: {
-                            position: 'bottom'
-                        },
-
-                        tooltip: {
-                            enabled: true
-                        }
-                    },
-
-                    scales: {
-                        x: {
-                            title: {
-                                display: true,
-                                text: 'Date'
+                try {
+                    const response = await fetch(
+                        '/instructorSummaryData',
+                        {
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest'
                             },
+                            credentials: 'same-origin'
+                        }
+                    );
 
-                            ticks: {
-                                maxRotation: 45,
-                                minRotation: 0,
-                                autoSkip: true
-                            }
+                    if (!response.ok) {
+                        throw new Error(`Attendance request failed: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+
+                    if (!Array.isArray(data)) {
+                        throw new Error('Invalid attendance response.');
+                    }
+
+                    const labels = data.map(item => item.date);
+                    const attendanceCounts = data.map(item => Number(item.count) || 0);
+                    const existingChart = Chart.getChart(canvas);
+
+                    if (existingChart) {
+                        existingChart.destroy();
+                    }
+
+                    new Chart(canvas, {
+                        type: 'line',
+                        data: {
+                            labels,
+                            datasets: [{
+                                label: 'Your Attendances',
+                                data: attendanceCounts,
+                                borderColor: 'rgba(255, 159, 64, 0.9)',
+                                backgroundColor: 'rgba(255, 159, 64, 0.15)',
+                                borderWidth: 3,
+                                pointRadius: 3,
+                                pointHoverRadius: 5,
+                                fill: true,
+                                tension: 0.3
+                            }]
                         },
-
-                        y: {
-                            beginAtZero: true,
-
-                            title: {
-                                display: true,
-                                text: 'Attendance Records'
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: {
+                                intersect: false,
+                                mode: 'index'
                             },
-
-                            ticks: {
-                                precision: 0
+                            plugins: {
+                                legend: {
+                                    position: 'bottom'
+                                },
+                                tooltip: {
+                                    enabled: true
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    title: {
+                                        display: true,
+                                        text: 'Date'
+                                    },
+                                    ticks: {
+                                        maxRotation: 45,
+                                        minRotation: 0,
+                                        autoSkip: true
+                                    }
+                                },
+                                y: {
+                                    beginAtZero: true,
+                                    title: {
+                                        display: true,
+                                        text: 'Attendance Records'
+                                    },
+                                    ticks: {
+                                        precision: 0
+                                    }
+                                }
                             }
                         }
+                    });
+                } catch (error) {
+                    console.error('Failed to load attendance chart:', error);
+                    showChartError();
+                }
+            };
+
+            onMounted(loadAttendanceChart);
+
+            onUnmounted(() => {
+                if (canvas && typeof Chart !== 'undefined') {
+                    const chart = Chart.getChart(canvas);
+                    if (chart) {
+                        chart.destroy();
                     }
                 }
             });
-
-        } catch (error) {
-            console.error('Failed to load attendance chart:', error);
-            showChartError();
         }
-
-        function showChartError() {
-            if (errorElement) {
-                errorElement.classList.remove('d-none');
-            }
-        }
-    }
+    }).mount('#instructor-attendance-chart-vue-app');
 </script>
 @endpush

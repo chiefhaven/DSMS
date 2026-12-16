@@ -3,14 +3,10 @@
 namespace App\Notifications;
 
 use Carbon\Carbon;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class StudentCarAssigned extends Notification
+class StudentCarAssigned extends QueuedNotification
 {
-    use Queueable;
 
     protected $fleet;
     protected $type;
@@ -47,10 +43,17 @@ class StudentCarAssigned extends Notification
     {
         return (new MailMessage)
             ->subject('You have been assigned a vehicle')
-            ->line('You have been assigned vehicle {$fleet->car_brand_model}.')
+            ->line("You have been assigned vehicle {$this->fleet->car_brand_model}.")
             ->action('View', url('/notifications'))
             ->line('If you have any questions, feel free to reach out.')
             ->salutation('Warm regards');
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return [
+            'VEHICLE' => $this->fleet->car_brand_model ?? '',
+        ];
     }
 
     public function toDatabase($notifiable)

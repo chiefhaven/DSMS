@@ -80,149 +80,179 @@
         </div>
     </div>
 
+    <div id="payment-workflow-modals-vue-app"></div>
+
     <script>
-        (function () {
-            function initializePaymentWorkflowModals() {
-                const detailsModalElement = document.getElementById('paymentDetailsModal');
-                const rejectModalElement = document.getElementById('paymentRejectModal');
-                const proofModalElement = document.getElementById('paymentProofPreviewModal');
-                if (!detailsModalElement || !rejectModalElement || !proofModalElement) return;
+        Vue.createApp({
+            setup() {
+                const { onMounted, onUnmounted } = Vue;
+                let cleanup = null;
 
-                const detailsModal = bootstrap.Modal.getOrCreateInstance(detailsModalElement);
-                const rejectModal = bootstrap.Modal.getOrCreateInstance(rejectModalElement);
-                const proofModal = bootstrap.Modal.getOrCreateInstance(proofModalElement);
-                const decisionForm = detailsModalElement.querySelector('[data-payment-decision-form]');
-                const decisionButton = detailsModalElement.querySelector('[data-payment-decision-button]');
-                const rejectTrigger = detailsModalElement.querySelector('[data-payment-reject-trigger]');
-                const closeTrigger = detailsModalElement.querySelector('[data-payment-close-trigger]');
-                const proofPreviewTrigger = detailsModalElement.querySelector('[data-payment-proof-preview-trigger]');
-                const proofImage = proofModalElement.querySelector('[data-payment-proof-preview]');
-                const rejectForm = rejectModalElement.querySelector('[data-payment-reject-form]');
-                const rejectionReason = rejectForm.querySelector('[name="rejection_reason"]');
-                let activePaymentTrigger = null;
-                let showRejectAfterDetails = false;
-                let showProofAfterDetails = false;
-                let returnToDetailsAfterProof = false;
-
-                detailsModalElement.querySelectorAll('[data-bs-dismiss="modal"]').forEach(function (button) {
-                    button.addEventListener('click', function () {
-                        detailsModal.hide();
-                    });
-                });
-                rejectModalElement.querySelectorAll('[data-bs-dismiss="modal"]').forEach(function (button) {
-                    button.addEventListener('click', function () {
-                        rejectModal.hide();
-                    });
-                });
-                proofModalElement.querySelectorAll('[data-bs-dismiss="modal"]').forEach(function (button) {
-                    button.addEventListener('click', function () {
-                        proofModal.hide();
-                    });
-                });
-
-                detailsModalElement.addEventListener('hidden.bs.modal', function () {
-                    if (showRejectAfterDetails) {
-                        showRejectAfterDetails = false;
-                        rejectModal.show();
-                    } else if (showProofAfterDetails) {
-                        showProofAfterDetails = false;
-                        proofModal.show();
+                const initializePaymentWorkflowModals = () => {
+                    const detailsModalElement = document.getElementById('paymentDetailsModal');
+                    const rejectModalElement = document.getElementById('paymentRejectModal');
+                    const proofModalElement = document.getElementById('paymentProofPreviewModal');
+                    if (!detailsModalElement || !rejectModalElement || !proofModalElement) {
+                        return null;
                     }
-                });
 
-                proofModalElement.addEventListener('hidden.bs.modal', function () {
-                    proofImage.removeAttribute('src');
-                    if (returnToDetailsAfterProof) {
-                        returnToDetailsAfterProof = false;
-                        detailsModal.show();
-                    }
-                });
+                    const detailsModal = bootstrap.Modal.getOrCreateInstance(detailsModalElement);
+                    const rejectModal = bootstrap.Modal.getOrCreateInstance(rejectModalElement);
+                    const proofModal = bootstrap.Modal.getOrCreateInstance(proofModalElement);
+                    const decisionForm = detailsModalElement.querySelector('[data-payment-decision-form]');
+                    const decisionButton = detailsModalElement.querySelector('[data-payment-decision-button]');
+                    const rejectTrigger = detailsModalElement.querySelector('[data-payment-reject-trigger]');
+                    const closeTrigger = detailsModalElement.querySelector('[data-payment-close-trigger]');
+                    const proofPreviewTrigger = detailsModalElement.querySelector('[data-payment-proof-preview-trigger]');
+                    const proofImage = proofModalElement.querySelector('[data-payment-proof-preview]');
+                    const rejectForm = rejectModalElement.querySelector('[data-payment-reject-form]');
+                    const rejectionReason = rejectForm.querySelector('[name="rejection_reason"]');
+                    const listeners = [];
+                    let activePaymentTrigger = null;
+                    let showRejectAfterDetails = false;
+                    let showProofAfterDetails = false;
+                    let returnToDetailsAfterProof = false;
 
-                rejectModalElement.addEventListener('show.bs.modal', function () {
-                    rejectionReason.value = '';
-                    rejectionReason.setCustomValidity('');
-                });
+                    const addListener = (target, type, handler) => {
+                        target.addEventListener(type, handler);
+                        listeners.push([target, type, handler]);
+                    };
 
-                proofPreviewTrigger.addEventListener('click', function () {
-                    const proofUrl = proofPreviewTrigger.dataset.proofUrl;
-                    if (!proofUrl) return;
-                    proofImage.src = proofUrl;
-                    showProofAfterDetails = true;
-                    returnToDetailsAfterProof = true;
-                    detailsModal.hide();
-                });
+                    const hideDetails = () => detailsModal.hide();
+                    const hideReject = () => rejectModal.hide();
+                    const hideProof = () => proofModal.hide();
 
-                rejectTrigger.addEventListener('click', function () {
-                    if (!activePaymentTrigger) return;
-                    rejectForm.action = activePaymentTrigger.dataset.rejectUrl;
-                    showRejectAfterDetails = true;
-                    detailsModal.hide();
-                });
+                    detailsModalElement.querySelectorAll('[data-bs-dismiss="modal"]').forEach((button) => {
+                        addListener(button, 'click', hideDetails);
+                    });
+                    rejectModalElement.querySelectorAll('[data-bs-dismiss="modal"]').forEach((button) => {
+                        addListener(button, 'click', hideReject);
+                    });
+                    proofModalElement.querySelectorAll('[data-bs-dismiss="modal"]').forEach((button) => {
+                        addListener(button, 'click', hideProof);
+                    });
 
-                rejectForm.addEventListener('submit', function (event) {
-                    if (!rejectionReason.value.trim()) {
-                        event.preventDefault();
-                        rejectionReason.setCustomValidity('Please provide a rejection note.');
-                        rejectionReason.reportValidity();
-                    } else {
+                    const detailsHidden = () => {
+                        if (showRejectAfterDetails) {
+                            showRejectAfterDetails = false;
+                            rejectModal.show();
+                        } else if (showProofAfterDetails) {
+                            showProofAfterDetails = false;
+                            proofModal.show();
+                        }
+                    };
+                    addListener(detailsModalElement, 'hidden.bs.modal', detailsHidden);
+
+                    const proofHidden = () => {
+                        proofImage.removeAttribute('src');
+                        if (returnToDetailsAfterProof) {
+                            returnToDetailsAfterProof = false;
+                            detailsModal.show();
+                        }
+                    };
+                    addListener(proofModalElement, 'hidden.bs.modal', proofHidden);
+
+                    const rejectShown = () => {
+                        rejectionReason.value = '';
                         rejectionReason.setCustomValidity('');
-                    }
+                    };
+                    addListener(rejectModalElement, 'show.bs.modal', rejectShown);
+
+                    const showProof = () => {
+                        const proofUrl = proofPreviewTrigger.dataset.proofUrl;
+                        if (!proofUrl) return;
+                        proofImage.src = proofUrl;
+                        showProofAfterDetails = true;
+                        returnToDetailsAfterProof = true;
+                        detailsModal.hide();
+                    };
+                    addListener(proofPreviewTrigger, 'click', showProof);
+
+                    const showReject = () => {
+                        if (!activePaymentTrigger) return;
+                        rejectForm.action = activePaymentTrigger.dataset.rejectUrl;
+                        showRejectAfterDetails = true;
+                        detailsModal.hide();
+                    };
+                    addListener(rejectTrigger, 'click', showReject);
+
+                    const validateReject = (event) => {
+                        if (!rejectionReason.value.trim()) {
+                            event.preventDefault();
+                            rejectionReason.setCustomValidity('Please provide a rejection note.');
+                            rejectionReason.reportValidity();
+                        } else {
+                            rejectionReason.setCustomValidity('');
+                        }
+                    };
+                    addListener(rejectForm, 'submit', validateReject);
+
+                    const openPaymentDetails = (event) => {
+                        const trigger = event.target.closest('.payment-details-trigger');
+                        if (!trigger) return;
+                        activePaymentTrigger = trigger;
+
+                        detailsModalElement.querySelector('[data-payment-reference]').textContent = trigger.dataset.transactionId;
+                        detailsModalElement.querySelector('[data-payment-student]').textContent = trigger.dataset.studentName;
+                        detailsModalElement.querySelector('[data-payment-amount]').textContent = trigger.dataset.amount;
+                        detailsModalElement.querySelector('[data-payment-method]').textContent = trigger.dataset.paymentMethod;
+                        detailsModalElement.querySelector('[data-payment-entered-by]').textContent = trigger.dataset.enteredBy;
+                        detailsModalElement.querySelector('[data-payment-date]').textContent = trigger.dataset.date;
+                        detailsModalElement.querySelector('[data-payment-status]').textContent = trigger.dataset.status;
+
+                        const proofPreview = detailsModalElement.querySelector('[data-payment-proof-preview-trigger]');
+                        const proofFileLink = detailsModalElement.querySelector('[data-payment-proof-file-link]');
+                        const noProof = detailsModalElement.querySelector('[data-payment-no-proof]');
+                        const hasProof = Boolean(trigger.dataset.proofUrl);
+                        const isImageProof = trigger.dataset.proofImage === 'true';
+                        proofPreview.classList.toggle('d-none', !hasProof || !isImageProof);
+                        proofPreview.dataset.proofUrl = trigger.dataset.proofUrl || '';
+                        proofFileLink.href = trigger.dataset.proofUrl || '#';
+                        proofFileLink.classList.toggle('d-none', !hasProof || isImageProof);
+                        noProof.classList.toggle('d-none', hasProof);
+
+                        const rejectionReasonRow = detailsModalElement.querySelector('[data-payment-rejection-reason]');
+                        const rejectionReasonLabel = detailsModalElement.querySelector('[data-payment-rejection-label]');
+                        const hasRejectionReason = Boolean(trigger.dataset.rejectionReason);
+                        rejectionReasonRow.textContent = trigger.dataset.rejectionReason || '';
+                        rejectionReasonRow.classList.toggle('d-none', !hasRejectionReason);
+                        rejectionReasonLabel.classList.toggle('d-none', !hasRejectionReason);
+
+                        const action = trigger.dataset.paymentAction;
+                        rejectTrigger.classList.toggle('d-none', action === 'details');
+                        decisionButton.classList.toggle('d-none', action === 'details');
+                        closeTrigger.classList.toggle('d-none', action !== 'details');
+                        if (action === 'review') {
+                            decisionForm.action = trigger.dataset.reviewUrl;
+                            decisionButton.textContent = 'Mark reviewed';
+                            decisionButton.className = 'btn btn-primary';
+                        } else if (action === 'approve') {
+                            decisionForm.action = trigger.dataset.approveUrl;
+                            decisionButton.textContent = 'Approve payment';
+                            decisionButton.className = 'btn btn-success';
+                        }
+
+                        detailsModal.show();
+                    };
+                    addListener(document, 'click', openPaymentDetails);
+
+                    return () => {
+                        listeners.forEach(([target, type, handler]) => {
+                            target.removeEventListener(type, handler);
+                        });
+                    };
+                };
+
+                onMounted(() => {
+                    cleanup = initializePaymentWorkflowModals();
                 });
 
-                document.addEventListener('click', function (event) {
-                    const trigger = event.target.closest('.payment-details-trigger');
-                    if (!trigger) return;
-                    activePaymentTrigger = trigger;
-
-                    detailsModalElement.querySelector('[data-payment-reference]').textContent = trigger.dataset.transactionId;
-                    detailsModalElement.querySelector('[data-payment-student]').textContent = trigger.dataset.studentName;
-                    detailsModalElement.querySelector('[data-payment-amount]').textContent = trigger.dataset.amount;
-                    detailsModalElement.querySelector('[data-payment-method]').textContent = trigger.dataset.paymentMethod;
-                    detailsModalElement.querySelector('[data-payment-entered-by]').textContent = trigger.dataset.enteredBy;
-                    detailsModalElement.querySelector('[data-payment-date]').textContent = trigger.dataset.date;
-                    detailsModalElement.querySelector('[data-payment-status]').textContent = trigger.dataset.status;
-
-                    const proofPreview = detailsModalElement.querySelector('[data-payment-proof-preview-trigger]');
-                    const proofFileLink = detailsModalElement.querySelector('[data-payment-proof-file-link]');
-                    const noProof = detailsModalElement.querySelector('[data-payment-no-proof]');
-                    const hasProof = Boolean(trigger.dataset.proofUrl);
-                    const isImageProof = trigger.dataset.proofImage === 'true';
-                    proofPreview.classList.toggle('d-none', !hasProof || !isImageProof);
-                    proofPreview.dataset.proofUrl = trigger.dataset.proofUrl || '';
-                    proofFileLink.href = trigger.dataset.proofUrl || '#';
-                    proofFileLink.classList.toggle('d-none', !hasProof || isImageProof);
-                    noProof.classList.toggle('d-none', hasProof);
-
-                    const rejectionReasonRow = detailsModalElement.querySelector('[data-payment-rejection-reason]');
-                    const rejectionReasonLabel = detailsModalElement.querySelector('[data-payment-rejection-label]');
-                    const hasRejectionReason = Boolean(trigger.dataset.rejectionReason);
-                    rejectionReasonRow.textContent = trigger.dataset.rejectionReason || '';
-                    rejectionReasonRow.classList.toggle('d-none', !hasRejectionReason);
-                    rejectionReasonLabel.classList.toggle('d-none', !hasRejectionReason);
-
-                    const action = trigger.dataset.paymentAction;
-                    rejectTrigger.classList.toggle('d-none', action === 'details');
-                    decisionButton.classList.toggle('d-none', action === 'details');
-                    closeTrigger.classList.toggle('d-none', action !== 'details');
-                    if (action === 'review') {
-                        decisionForm.action = trigger.dataset.reviewUrl;
-                        decisionButton.textContent = 'Mark reviewed';
-                        decisionButton.className = 'btn btn-primary';
-                    } else if (action === 'approve') {
-                        decisionForm.action = trigger.dataset.approveUrl;
-                        decisionButton.textContent = 'Approve payment';
-                        decisionButton.className = 'btn btn-success';
+                onUnmounted(() => {
+                    if (cleanup) {
+                        cleanup();
                     }
-
-                    detailsModal.show();
                 });
             }
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', initializePaymentWorkflowModals, { once: true });
-            } else {
-                initializePaymentWorkflowModals();
-            }
-        })();
+        }).mount('#payment-workflow-modals-vue-app');
     </script>
 @endcanany

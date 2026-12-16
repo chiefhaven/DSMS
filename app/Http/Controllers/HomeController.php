@@ -15,7 +15,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Spatie\Activitylog\Models\Activity;
 
 class HomeController extends Controller
 {
@@ -144,16 +143,6 @@ class HomeController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Recent Activities
-        |--------------------------------------------------------------------------
-        */
-
-        $activities = Activity::query()
-            ->latest()
-            ->paginate(25);
-
-        /*
-        |--------------------------------------------------------------------------
         | Active Instructors
         |--------------------------------------------------------------------------
         |
@@ -206,7 +195,6 @@ class HomeController extends Controller
             'fleetCurrentOdometerKm' => $fleetCurrentOdometerKm,
             'openVehicleUpdateModal' => $openVehicleUpdateModal,
             'instructors'            => $instructors,
-            'activities'             => $activities,
             'students'               => $students,
             'invoices'               => $invoices,
             'filter'                 => $validated['filter'] ?? null,

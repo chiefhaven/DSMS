@@ -129,10 +129,28 @@ class AttendancePermissionsTest extends TestCase
         $this->authenticate(Role::findByName('instructor', 'web'), 'one');
         $rows = $this->getJson('/api/fetch-attendances')->assertOk()->json('data');
         $this->assertEqualsCanonicalizing([1, 3], collect($rows)->pluck('id')->all());
-        $this->assertSame('', $rows[0]['actions']);
+        $this->assertStringContainsString('view-attendance-details', $rows[0]['actions']);
+        $this->assertStringNotContainsString('Delete', $rows[0]['actions']);
+        $this->assertStringContainsString('dropdown-menu', $rows[0]['actions']);
+        $this->assertSame('Assigned Student', $rows[0]['student_name']);
+        $this->assertSame('First', $rows[0]['lesson_name']);
+        $this->assertSame('First', $rows[0]['instructor_name']);
         $this->deleteJson('/attendances/1')->assertForbidden();
         $this->getJson('/attendanceSummary/two?period=today')->assertForbidden();
         $this->getJson('/attendanceSummary/one?period=invalid')->assertUnprocessable();
+    }
+
+    public function test_instructor_attendance_rows_have_read_only_details_action_in_dropdown(): void
+    {
+        $this->authenticate(Role::findByName('instructor', 'web'), 'one');
+        $row = $this->getJson('/api/fetch-attendances')->assertOk()->json('data.0');
+
+        $this->assertStringContainsString('view-attendance-details', $row['actions']);
+        $this->assertStringNotContainsString('Delete', $row['actions']);
+        $this->assertStringContainsString('dropdown-menu', $row['actions']);
+        $this->assertSame('Assigned Student', $row['student_name']);
+        $this->assertSame('First', $row['lesson_name']);
+        $this->assertSame('First', $row['instructor_name']);
     }
 
     public function test_custom_attendance_reader_with_instructor_profile_sees_report_controls(): void
@@ -210,6 +228,30 @@ class AttendancePermissionsTest extends TestCase
         $expenseScanner->givePermissionTo(Permission::findOrCreate('record expense payments', 'web'));
         $this->authenticate($expenseScanner);
         $this->get('/scanqrcode')->assertOk();
+    }
+
+    public function test_qr_scanner_uses_attendance_flow_for_instructors_only(): void
+    {
+        $this->authenticate(Role::findByName('instructor', 'web'));
+        $this->get('/scanqrcode')
+            ->assertOk()
+            ->assertSee('const isInstructor = true;', false)
+            ->assertSee("window.location.href = redirectPath;", false);
+
+        $attendanceController = Mockery::mock(AttendanceController::class)->makePartial();
+        $attendanceController->shouldReceive('create')->once()->andReturn(response('Attendance QR allowed'));
+        app()->instance(AttendanceController::class, $attendanceController);
+        $this->get('/e8704ed2-d90e-41ca-9143-ceb2bb517cc7/own')
+            ->assertOk()
+            ->assertSee('Attendance QR allowed');
+
+        $expenseScanner = Role::create(['name' => 'expense-scanner', 'guard_name' => 'web']);
+        $expenseScanner->givePermissionTo(Permission::findOrCreate('record expense payments', 'web'));
+        $this->authenticate($expenseScanner);
+        $this->get('/scanqrcode')
+            ->assertOk()
+            ->assertSee('const isInstructor = false;', false)
+            ->assertSee("axios.post('/scan-to-pay/authorize'", false);
     }
 
     public function test_student_self_service_remains_available_and_scoped(): void

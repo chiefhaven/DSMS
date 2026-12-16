@@ -207,7 +207,7 @@
                                                                     data-update-url="{{ route('leaves.types.update', $type->id) }}">
                                                                     <i class="fa fa-pen-to-square me-1"></i> Edit
                                                                 </button>
-                                                                <form method="POST" action="{{ route('leaves.types.destroy', $type->id) }}" onsubmit="return confirm('Delete this leave type?');">
+                                                                <form method="POST" action="{{ route('leaves.types.destroy', $type->id) }}" data-confirm="Delete this leave type?">
                                                                     @csrf
                                                                     @method('DELETE')
                                                                     <button type="submit" class="dropdown-item text-danger">
@@ -229,53 +229,89 @@
             </div>
         </div>
     </div>
+    <div id="leave-type-vue-app" class="d-none"></div>
     <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            const modalEl = document.getElementById('leaveTypeModal');
-            const form = document.getElementById('leave-type-form');
-            if (!modalEl || !form || typeof bootstrap === 'undefined') {
-                return;
-            }
+        Vue.createApp({
+            setup() {
+                const { onMounted, onUnmounted } = Vue;
+                let modal = null;
+                let addBtn = null;
+                let editButtons = [];
+                let modalEl = null;
+                let form = null;
+                let titleEl = null;
+                let methodEl = null;
+                let nameEl = null;
+                let descEl = null;
+                let activeEl = null;
+                let submitEl = null;
+                let confirmForms = [];
+                const storeUrl = @json(route('leaves.types.store'));
 
-            const modal = new bootstrap.Modal(modalEl);
-            const storeUrl = @json(route('leaves.types.store'));
-            const titleEl = document.getElementById('leaveTypeModalLabel');
-            const methodEl = document.getElementById('leave_type_form_method');
-            const nameEl = document.getElementById('leave_type_name');
-            const descEl = document.getElementById('leave_type_description');
-            const activeEl = document.getElementById('leave_type_active');
-            const submitEl = document.getElementById('leave-type-submit-btn');
+                const openAdd = () => {
+                    form.action = storeUrl;
+                    methodEl.value = 'POST';
+                    titleEl.textContent = 'Add Leave Type';
+                    submitEl.textContent = 'Save leave type';
+                    nameEl.value = '';
+                    descEl.value = '';
+                    activeEl.checked = true;
+                    modal.show();
+                };
 
-            function openAdd() {
-                form.action = storeUrl;
-                methodEl.value = 'POST';
-                titleEl.textContent = 'Add Leave Type';
-                submitEl.textContent = 'Save leave type';
-                nameEl.value = '';
-                descEl.value = '';
-                activeEl.checked = true;
-                modal.show();
-            }
+                const openEdit = (button) => {
+                    form.action = button.dataset.updateUrl || storeUrl;
+                    methodEl.value = 'PUT';
+                    titleEl.textContent = 'Edit Leave Type';
+                    submitEl.textContent = 'Update leave type';
+                    nameEl.value = button.dataset.name || '';
+                    descEl.value = button.dataset.description || '';
+                    activeEl.checked = button.dataset.active === '1';
+                    modal.show();
+                };
 
-            function openEdit(btn) {
-                form.action = btn.dataset.updateUrl || storeUrl;
-                methodEl.value = 'PUT';
-                titleEl.textContent = 'Edit Leave Type';
-                submitEl.textContent = 'Update leave type';
-                nameEl.value = btn.dataset.name || '';
-                descEl.value = btn.dataset.description || '';
-                activeEl.checked = btn.dataset.active === '1';
-                modal.show();
-            }
+                const handleEdit = (event) => openEdit(event.currentTarget);
+                const handleConfirm = (event) => {
+                    event.preventDefault();
 
-            const addBtn = document.getElementById('add-leave-type-btn');
-            if (addBtn) {
-                addBtn.addEventListener('click', openAdd);
-            }
+                    if (window.confirm(event.currentTarget.dataset.confirm)) {
+                        event.currentTarget.submit();
+                    }
+                };
 
-            document.querySelectorAll('.edit-leave-type-btn').forEach(function (btn) {
-                btn.addEventListener('click', function () { openEdit(btn); });
-            });
-        });
+                onMounted(() => {
+                    modalEl = document.getElementById('leaveTypeModal');
+                    form = document.getElementById('leave-type-form');
+                    confirmForms = Array.from(document.querySelectorAll('form[data-confirm]'));
+                    confirmForms.forEach((confirmForm) => confirmForm.addEventListener('submit', handleConfirm));
+
+                    if (!modalEl || !form || typeof bootstrap === 'undefined') {
+                        return;
+                    }
+
+                    modal = new bootstrap.Modal(modalEl);
+                    titleEl = document.getElementById('leaveTypeModalLabel');
+                    methodEl = document.getElementById('leave_type_form_method');
+                    nameEl = document.getElementById('leave_type_name');
+                    descEl = document.getElementById('leave_type_description');
+                    activeEl = document.getElementById('leave_type_active');
+                    submitEl = document.getElementById('leave-type-submit-btn');
+                    addBtn = document.getElementById('add-leave-type-btn');
+                    editButtons = Array.from(document.querySelectorAll('.edit-leave-type-btn'));
+
+                    addBtn?.addEventListener('click', openAdd);
+                    editButtons.forEach((button) => button.addEventListener('click', handleEdit));
+                });
+
+                onUnmounted(() => {
+                    addBtn?.removeEventListener('click', openAdd);
+                    editButtons.forEach((button) => button.removeEventListener('click', handleEdit));
+                    confirmForms.forEach((form) => form.removeEventListener('submit', handleConfirm));
+                    modal?.dispose();
+                });
+
+                return () => null;
+            },
+        }).mount('#leave-type-vue-app');
     </script>
 @endsection

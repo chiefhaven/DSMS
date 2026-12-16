@@ -3,10 +3,9 @@
 namespace App\Notifications;
 
 use App\Models\Invoice;
-use Illuminate\Notifications\Notification;
 use InvalidArgumentException;
 
-class InvoiceCreatorStatusNotification extends Notification
+class InvoiceCreatorStatusNotification extends QueuedNotification
 {
     public const REVIEWED = 'reviewed';
     public const APPROVED = 'approved';

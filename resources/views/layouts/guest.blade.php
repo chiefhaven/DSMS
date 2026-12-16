@@ -15,7 +15,7 @@
         <link rel="stylesheet" href="{{ asset('css/haven.css') }}">
 
         <!-- Scripts -->
-        <script src="{{ asset('js/app.js') }}" defer></script>
+        @vite(['resources/js/app.js'])
 
         <x-rich-text::styles theme="richtextlaravel" data-turbo-track="false" />
 

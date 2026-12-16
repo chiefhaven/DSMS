@@ -3,9 +3,6 @@
 @section('content')
     <div class="bg-body-light">
         <div class="content content-full">
-            <a class="fs-sm text-muted" href="{{ route('student.tickets.index') }}">
-                <i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to my tickets
-            </a>
             <h1 class="fs-3 fw-semibold my-2 my-sm-3">
                 <i class="fa fa-life-ring text-primary me-2" aria-hidden="true"></i>Create a support ticket
             </h1>

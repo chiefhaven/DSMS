@@ -175,7 +175,7 @@
                                                 style="width: 100%; height: auto; max-height: 50px;"
                                                 alt="Payment Proof"
                                                 loading="lazy"
-                                                onerror="this.onerror=null;this.src='{{ asset('images/default-proof.png') }}'">
+                                                data-fallback-src="{{ asset('images/default-proof.png') }}">
                                         </a>
                                     </div>
                                 @else

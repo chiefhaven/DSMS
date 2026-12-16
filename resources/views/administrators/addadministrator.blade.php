@@ -188,15 +188,43 @@
             </div>
             <x-form-actions :cancel-url="route('administrators.index')" />
         </form>
+        <div id="administrator-date-picker-app"></div>
     </div>
 @endsection
 
 @push('scripts')
     <script>
-        $(function () {
-            if ($.fn.datepicker) {
-                $('#date_of_birth').datepicker({ format: 'yyyy-mm-dd', autoclose: true, todayHighlight: true });
-            }
-        });
+        createApp({
+            setup() {
+                let datePicker = null;
+
+                onMounted(() => {
+                    const input = document.getElementById('date_of_birth');
+                    const jQuery = window.jQuery;
+
+                    if (!input) {
+                        throw new Error('Administrator birth date input was not found.');
+                    }
+                    if (!jQuery?.fn?.datepicker) {
+                        throw new Error('Bootstrap datepicker plugin is unavailable.');
+                    }
+
+                    datePicker = jQuery(input);
+                    if (!datePicker.data('datepicker')) {
+                        datePicker.datepicker({
+                            format: 'yyyy-mm-dd',
+                            autoclose: true,
+                            todayHighlight: true,
+                        });
+                    }
+                });
+
+                onUnmounted(() => {
+                    if (datePicker?.data('datepicker')) {
+                        datePicker.datepicker('remove');
+                    }
+                });
+            },
+        }).mount('#administrator-date-picker-app');
     </script>
 @endpush

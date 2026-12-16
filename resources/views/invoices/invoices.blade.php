@@ -44,23 +44,6 @@
         </div>
     </div>
 
-<script type="text/javascript">
-    $('.delete-confirm').on('click', function (e) {
-        e.preventDefault();
-        var form = $(this).parents('form');
-        Swal.fire({
-            title: 'Delete Invoice',
-            text: 'This will un-enroll the student from the course, continue?',
-            icon: 'error',
-            confirmButtonText: 'Delete'
-        }).then((result) => {
-            if (result.isConfirmed)
-                form.submit();
-        });
-    });
-
-</script>
-
 <!-- Vue app -->
 <script setup>
 
@@ -73,8 +56,48 @@
         const invoicestatus = ref('');
         const isSaving = ref(false);
 
+        const handleTableClick = (event) => {
+          const statusTrigger = event.target.closest('.change-status-btn, .status-span');
+          if (statusTrigger) {
+            const id = statusTrigger.dataset.id;
+            const status = statusTrigger.dataset.status;
+            const fname = statusTrigger.dataset.fname;
+            const mname = statusTrigger.dataset.mname;
+            const sname = statusTrigger.dataset.sname;
+            const fullName = `${fname} ${mname || ''} ${sname}`.trim();
+            openStatusChangeModal(id, status, fullName);
+            return;
+          }
+
+          const deleteTrigger = event.target.closest('.delete-confirm');
+          if (!deleteTrigger) return;
+
+          event.preventDefault();
+          const form = deleteTrigger.closest('form');
+          Swal.fire({
+            title: 'Delete invoice?',
+            text: 'Deleting this invoice will unenrolle the student from course!',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#3085d6',
+            confirmButtonText: 'Delete',
+            cancelButtonText: 'Cancel'
+          }).then((result) => {
+            if (result.isConfirmed) {
+              form.submit();
+              $('#invoicesTable').DataTable().ajax.reload();
+            }
+          });
+        };
+
         onMounted(() => {
+          document.getElementById('invoicesTable').addEventListener('click', handleTableClick);
           getinvoices();
+        });
+
+        onUnmounted(() => {
+          document.getElementById('invoicesTable')?.removeEventListener('click', handleTableClick);
         });
 
         const reloadTable = (val = status.value) => {
@@ -146,40 +169,6 @@
               { data: 'due_date', className: 'text-wrap' },
               { data: 'updated_at', className: 'text-wrap' },
             ],
-            drawCallback: function () {
-              $('#invoicesTable tbody')
-                .off()
-                .on('click', '.change-status-btn, .status-span', function () {
-                  const id = $(this).data('id');
-                  const status = $(this).data('status');
-                  const fname = $(this).data('fname');
-                  const mname = $(this).data('mname');
-                  const sname = $(this).data('sname');
-
-                  const fullName = `${fname} ${mname || ''} ${sname}`.trim();
-                  openStatusChangeModal(id, status, fullName);
-                });
-
-              $('.delete-confirm').on('click', function (e) {
-                e.preventDefault();
-                const form = $(this).closest('form');
-                Swal.fire({
-                  title: 'Delete invoice?',
-                  text: 'Deleting this invoice will unenrolle the student from course!',
-                  icon: 'warning',
-                  showCancelButton: true,
-                  confirmButtonColor: '#d33',
-                  cancelButtonColor: '#3085d6',
-                  confirmButtonText: 'Delete',
-                  cancelButtonText: 'Cancel'
-                }).then((result) => {
-                  if (result.isConfirmed) {
-                    form.submit();
-                    $('#invoicesTable').DataTable().ajax.reload();
-                  }
-                });
-              });
-            }
           });
         };
 

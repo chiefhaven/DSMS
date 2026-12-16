@@ -304,6 +304,24 @@ class StudentPermissionsTest extends TestCase
         $this->assertTrue(array_search('oldest', $ids) < array_search('newest', $ids));
     }
 
+    public function test_student_list_default_sort_is_created_at_newest_first(): void
+    {
+        DB::table('students')->insert([
+            ['id' => 'oldest', 'fname' => 'Oldest', 'status' => 'In progress', 'created_at' => now()->subDays(2)],
+            ['id' => 'newest', 'fname' => 'Newest', 'status' => 'In progress', 'created_at' => now()],
+        ]);
+        $this->authenticate('financeAdmin');
+
+        $response = $this->getJson('/fetch-students?draw=1&start=0&length=25')->assertOk();
+        $ids = collect($response->json('data'))->pluck('id')->all();
+        $newestPosition = array_search('newest', $ids, true);
+        $oldestPosition = array_search('oldest', $ids, true);
+
+        $this->assertNotFalse($newestPosition);
+        $this->assertNotFalse($oldestPosition);
+        $this->assertLessThan($oldestPosition, $newestPosition);
+    }
+
     public function test_student_list_shows_invoice_review_stage_and_enrollment_labels(): void
     {
         DB::table('courses')->insert([

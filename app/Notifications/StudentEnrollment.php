@@ -3,14 +3,10 @@
 namespace App\Notifications;
 
 use Carbon\Carbon;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class StudentEnrollment extends Notification
+class StudentEnrollment extends QueuedNotification
 {
-    use Queueable;
 
     protected $student;
     protected $studentCreatedDate;
@@ -47,10 +43,17 @@ class StudentEnrollment extends Notification
     {
         return (new MailMessage)
             ->subject('You have been enrolled')
-            ->line('You have been enrolled in {$this->student->course->name}.')
+            ->line("You have been enrolled in {$this->student->course->name}.")
             ->action('View', url('/notifications'))
             ->line('If you have any questions, feel free to reach out.')
             ->salutation('Warm regards');
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return [
+            'COURSE_NAME' => $this->student->course->name ?? '',
+        ];
     }
 
     public function toDatabase($notifiable)

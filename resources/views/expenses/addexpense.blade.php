@@ -22,7 +22,7 @@
     <div class="col-md-5 block-rounded block-bordered">
         <div class="block block-rounded block-themed block-transparent mb-0" style="background-color:#ffffff">
             <div class="block-content">
-                <form class="mb-5" action="{{ route('expenses.store') }}" method="post" enctype="multipart/form-data" onsubmit="return true;">
+                <form class="mb-5" action="{{ route('expenses.store') }}" method="post" enctype="multipart/form-data">
                     @csrf
                     <div class="col-12 form-floating mb-4">
                         <input type="text" class="form-control" :class="{'is-invalid': fieldError('expenseGroupName')}" id="expense_group_name" name="expense_group_name" v-model="state.expenseGroupName" @input="clearValidationError('expenseGroupName')" placeholder="DD MM YY" required>

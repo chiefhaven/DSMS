@@ -4,9 +4,8 @@ namespace App\Notifications;
 
 use App\Models\PayrollGroup;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class PayrollPendingReview extends Notification
+class PayrollPendingReview extends QueuedNotification
 {
     public function __construct(private PayrollGroup $payrollGroup)
     {

@@ -190,7 +190,7 @@ class StudentController extends Controller
                 $query->where('trainingLevel_id', $traingingLevel)
                     ->where('status', '!=', 'Finished');
             })
-            ->orderBy('created_at', 'asc');
+            ->orderBy('created_at', $unenrolledOnly ? 'asc' : 'desc');
 
         if ($unenrolledOnly && is_string($enrollmentStatus)) {
             $students = $this->filterByUnenrolledEnrollmentStatus($students, $enrollmentStatus);

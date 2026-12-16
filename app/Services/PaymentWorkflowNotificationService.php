@@ -33,9 +33,9 @@ class PaymentWorkflowNotificationService
         $notification = new PaymentWorkflowNotification($payment, $stage);
         foreach ($recipients as $recipient) {
             try {
-                $recipient->notifyNow($notification, ['database']);
+                $recipient->notify($notification);
             } catch (Throwable $exception) {
-                Log::warning('Payment workflow notification could not be delivered.', [
+                Log::warning('Payment workflow notification could not be queued.', [
                     'payment_id' => $payment->getKey(),
                     'recipient_id' => $recipient->getKey(),
                     'stage' => $stage,

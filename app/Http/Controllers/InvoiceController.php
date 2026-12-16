@@ -87,9 +87,6 @@ class InvoiceController extends Controller
         }
 
         return DataTables::of($invoices)
-            ->filter(function () {
-                // Search already applied above
-            })
             ->addColumn('invoice_number', function ($invoice) {
                 return e($invoice->invoice_number);
             })
@@ -101,7 +98,7 @@ class InvoiceController extends Controller
                 return e($invoice->User->name ?? '-');
             })
             ->addColumn('course', function ($invoice) {
-                return $invoice->course->name;
+                return $invoice->course?->name ?? '-';
             })
             ->addColumn('course_price', function ($invoice) {
                 return 'K' . number_format($invoice->invoice_total ?? 0);
@@ -582,7 +579,11 @@ class InvoiceController extends Controller
     public function show($id)
     {
         $setting= Setting::with('District')->find(1);
-        $invoice = Invoice::with('User', 'Course', 'Student')->findOrFail($id);
+        $invoiceQuery = Invoice::query();
+        if (Auth::user()->hasRole('instructor')) {
+            $invoiceQuery->readableBy(Auth::user());
+        }
+        $invoice = $invoiceQuery->with('User', 'Course', 'Student')->findOrFail($id);
         $canViewInvoice = Invoice::readableBy(Auth::user())->whereKey($invoice->getKey())->exists();
         $canViewOwnPayment = Auth::user()->can('view own fee payments')
             && Payment::readableBy(Auth::user())->where('invoice_id', $invoice->getKey())->exists();
@@ -911,7 +912,11 @@ class InvoiceController extends Controller
 
     public function invoicePDF($id)
     {
-        $invoice = Invoice::with('User', 'Course', 'Student')->findOrFail($id);
+        $invoiceQuery = Invoice::query();
+        if (Auth::user()->hasRole('instructor')) {
+            $invoiceQuery->readableBy(Auth::user());
+        }
+        $invoice = $invoiceQuery->with('User', 'Course', 'Student')->findOrFail($id);
         abort_unless($invoice->status === 'approved', 422, 'Only approved invoices can be printed.');
 
         $setting= Setting::with('District')->find(1);
@@ -926,13 +931,16 @@ class InvoiceController extends Controller
 
     public function search(Request $request){
 
-        $query = Invoice::with('Student')
-            ->where('invoice_number', 'like', '%' . request('search') . '%')
-            ->orWhere('date_created', 'like', '%' . request('search') . '%')
-            ->orwhereHas('Student', function($q){
-                $q->where('fname','like', '%' . request('search') . '%')
-            ->orwhere('mname','like', '%' . request('search') . '%')
-            ->orwhere('sname','like', '%' . request('search') . '%');});
+        $query = Invoice::readableBy(Auth::user())->with('Student')
+            ->where(function ($query) {
+                $query->where('invoice_number', 'like', '%' . request('search') . '%')
+                    ->orWhere('date_created', 'like', '%' . request('search') . '%')
+                    ->orWhereHas('Student', function ($studentQuery) {
+                        $studentQuery->where('fname', 'like', '%' . request('search') . '%')
+                            ->orWhere('mname', 'like', '%' . request('search') . '%')
+                            ->orWhere('sname', 'like', '%' . request('search') . '%');
+                    });
+            });
 
         if ($request->has(['field', 'sortOrder']) && $request->field != null) {
             $query->orderBy(request('field'), request('sortOrder'));
@@ -949,6 +957,10 @@ class InvoiceController extends Controller
     }
 
     public function unauthenticatedInvoiceScan($id){
+        if (Auth::check() && Auth::user()->hasRole('instructor')) {
+            abort_unless(Invoice::readableBy(Auth::user())->whereKey($id)->exists(), 404);
+        }
+
         $student = havenUtils::invoiceQrCode($id);
         return view('qrCodeGuest', compact('student'));
     }

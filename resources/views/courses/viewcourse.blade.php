@@ -87,6 +87,7 @@
         const showCourseLessons = ref(true);
         const lessonName = ref('');
         const isLoading = ref(false);
+        let $lessonInput = null;
 
         const course = ref({
             id: null,
@@ -126,6 +127,20 @@
 
         onMounted(() => {
             fetchCourseDetails(courseId);
+        });
+
+        watch(showActions, async (value) => {
+            if (value) {
+                await nextTick();
+                lessonSearch();
+            }
+        });
+
+        onUnmounted(() => {
+            if ($lessonInput) {
+                $lessonInput.typeahead('destroy');
+                $lessonInput = null;
+            }
         });
 
         const closeForm = () => {
@@ -216,9 +231,17 @@
         };
 
         const lessonSearch = () => {
-            const path = "{{ route('lesson-search') }}";
+            const lessonInput = document.querySelector('#viewCourse #lesson');
+            if (!lessonInput || $lessonInput) {
+                return;
+            }
+            if (!window.jQuery?.fn?.typeahead) {
+                throw new Error('Bootstrap typeahead plugin is unavailable.');
+            }
 
-            $('#lesson').typeahead({
+            const path = "{{ route('lesson-search') }}";
+            $lessonInput = window.jQuery(lessonInput);
+            $lessonInput.typeahead({
                 minLength: 1,
                 highlight: true,
                 source: function (query, process) {
@@ -257,17 +280,17 @@
                         });
                     }
 
-                    $('#lesson').val('');
+                    $lessonInput.val('');
                 },
             });
         };
 
         const handleRowChanges = (index) => {
             const lesson = courseLessons.value[index];
-            if (!lesson) return;
+            if (!lesson?.pivot) return;
 
-            if (lesson.pivot.lesson_quantity < 1) lesson.pivot.lesson_quantity = 1;
-            if (lesson.pivot.order < 0) lesson.pivot.order = 0;
+            lesson.pivot.lesson_quantity = Math.max(1, Number.parseInt(lesson.pivot.lesson_quantity, 10) || 1);
+            lesson.pivot.order = Math.max(0, Number.parseInt(lesson.pivot.order, 10) || 0);
         };
 
         const fetchCourseDetails = async (courseId) => {

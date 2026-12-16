@@ -424,11 +424,11 @@ class PayrollController extends Controller
                         'id' => $payroll->id,
                         'employee' => $payroll->employee_name,
                     ]), ENT_QUOTES, 'UTF-8');
-                    $email = '<a class="dropdown-item btn" data-payslip=\'' . $emailPayload . '\' onclick="emailPayslip(this)"><i class="fa fa-envelope me-3"></i> Email payslip</a>';
+                    $email = '<button type="button" class="dropdown-item btn" data-payroll-action="email-payslip" data-payslip=\'' . $emailPayload . '\'><i class="fa fa-envelope me-3"></i> Email payslip</button>';
                 }
 
                 if ($canPay && $isFinal) {
-                    $pay = '<a class="dropdown-item btn" data-payroll=\'' . $payload . '\' onclick="payPayroll(this)"><i class="fa fa-money-bill-wave me-3"></i> Pay</a>';
+                    $pay = '<button type="button" class="dropdown-item btn" data-payroll-action="pay-payroll" data-payroll=\'' . $payload . '\'><i class="fa fa-money-bill-wave me-3"></i> Pay</button>';
                 }
 
                 return '
@@ -578,20 +578,20 @@ class PayrollController extends Controller
                     'name' => $group->name,
                     'payment_month' => $group->payment_month,
                 ]), ENT_QUOTES, 'UTF-8');
-                $view = '<a class="dropdown-item btn" data-group=\'' . $payload . '\' onclick="viewPayrollGroup(this)"><i class="fa fa-eye me-3"></i> View payrolls</a>';
+                $view = '<button type="button" class="dropdown-item btn" data-payroll-action="view-group" data-group=\'' . $payload . '\'><i class="fa fa-eye me-3"></i> View payrolls</button>';
                 $isPending = (int) $group->payrolls_count > 0
                     && (int) $group->pending_count === (int) $group->payrolls_count;
                 $isFinal = (int) $group->payrolls_count > 0
                     && (int) $group->final_count === (int) $group->payrolls_count;
 
                 $edit = ($canProcess || $canReview) && $isPending
-                    ? '<a class="dropdown-item btn" data-group=\'' . $payload . '\' onclick="editPayrollGroup(this)"><i class="fa fa-edit me-3"></i> Edit group</a>'
+                    ? '<button type="button" class="dropdown-item btn" data-payroll-action="edit-group" data-group=\'' . $payload . '\'><i class="fa fa-edit me-3"></i> Edit group</button>'
                     : '';
                 $review = $canReview && $isPending
-                    ? '<a class="dropdown-item btn" data-group=\'' . $payload . '\' onclick="reviewPayrollGroup(this)"><i class="fa fa-clipboard-check me-3"></i> Review</a>'
+                    ? '<button type="button" class="dropdown-item btn" data-payroll-action="review-group" data-group=\'' . $payload . '\'><i class="fa fa-clipboard-check me-3"></i> Review</button>'
                     : '';
                 $pay = $canPay && $isFinal
-                    ? '<a class="dropdown-item btn" data-group=\'' . $payload . '\' onclick="payPayrollGroup(this)"><i class="fa fa-money-bill-wave me-3"></i> Pay group</a>'
+                    ? '<button type="button" class="dropdown-item btn" data-payroll-action="pay-group" data-group=\'' . $payload . '\'><i class="fa fa-money-bill-wave me-3"></i> Pay group</button>'
                     : '';
                 $canExport = $canProcess && (int) $group->payrolls_count > 0 && (int) $group->pending_count === 0;
                 $exportCsv = $canExport
@@ -601,7 +601,7 @@ class PayrollController extends Controller
                     ? '<a class="dropdown-item btn" href="' . route('payroll.groups.export-paye-csv', $group) . '"><i class="fa fa-file-csv me-3"></i> Export PAYE CSV</a>'
                     : '';
                 $delete = $canProcess && (int) $group->paid_count === 0
-                    ? '<a class="dropdown-item btn text-danger" data-group=\'' . $payload . '\' onclick="deletePayrollGroup(this)"><i class="fa fa-trash me-3"></i> Delete</a>'
+                    ? '<button type="button" class="dropdown-item btn text-danger" data-payroll-action="delete-group" data-group=\'' . $payload . '\'><i class="fa fa-trash me-3"></i> Delete</button>'
                     : '';
 
                 $items = implode('', array_filter([

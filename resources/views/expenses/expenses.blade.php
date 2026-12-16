@@ -77,12 +77,41 @@
             const loadingData = ref(false);
             const status = ref('all');
 
+            const handleTableClick = (event) => {
+              const trigger = event.target.closest('.delete-confirm');
+              if (!trigger) return;
+
+              event.preventDefault();
+              const form = trigger.closest('form');
+              Swal.fire({
+                title: 'Delete expense',
+                text: 'Do you want to delete this expense?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: 'Delete!',
+                cancelButtonText: 'Cancel',
+              }).then((result) => {
+                if (result.isConfirmed) {
+                  form.submit();
+                  $('#expensesTable').DataTable().ajax.reload();
+                }
+              });
+            };
+
             onMounted(() => {
+              const table = document.getElementById('expensesTable');
+              table.addEventListener('click', handleTableClick);
               nextTick(() => {
                 setTimeout(() => {
                   getExpenses();
                 }, 100);
               });
+            });
+
+            onUnmounted(() => {
+              document.getElementById('expensesTable')?.removeEventListener('click', handleTableClick);
             });
 
             const reloadTable = (val) => {
@@ -156,27 +185,6 @@
                   { data: 'date_approved', className: 'text-center' },
                   { data: 'last_edited', className: 'text-center' },
                 ],
-                drawCallback: function () {
-                  $('.delete-confirm').on('click', function (e) {
-                    e.preventDefault();
-                    var form = $(this).closest('form');
-                    Swal.fire({
-                      title: 'Delete expense',
-                      text: 'Do you want to delete this expense?',
-                      icon: 'warning',
-                      showCancelButton: true,
-                      confirmButtonColor: '#d33',
-                      cancelButtonColor: '#3085d6',
-                      confirmButtonText: 'Delete!',
-                      cancelButtonText: 'Cancel',
-                    }).then((result) => {
-                      if (result.isConfirmed) {
-                        form.submit();
-                        $('#expensesTable').DataTable().ajax.reload();
-                      }
-                    });
-                  });
-                },
               });
             };
 

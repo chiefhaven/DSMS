@@ -90,6 +90,7 @@
         const bulkAttendances = createApp({
             setup() {
                 const loadingData = ref(false);
+                const tableElement = document.getElementById('bulkAttendanceTable');
 
                 const showSkeleton = () => {
                     $('#bulkAttendanceSkeleton').removeClass('d-none');
@@ -196,7 +197,30 @@
                     }
                 };
 
-                onMounted(() => getBulkAttendances());
+                const handleActionClick = (event) => {
+                    const trigger = event.target instanceof Element
+                        ? event.target.closest('[data-action="delete-bulk-attendance"]')
+                        : null;
+                    if (!trigger || !tableElement?.contains(trigger)) return;
+
+                    event.preventDefault();
+                    deleteBulkAttendance(JSON.parse(trigger.dataset.bulkAttendance));
+                };
+
+                onMounted(() => {
+                    if (!tableElement) {
+                        throw new Error('Bulk attendance table was not found.');
+                    }
+                    tableElement.addEventListener('click', handleActionClick);
+                    getBulkAttendances();
+                });
+
+                onUnmounted(() => {
+                    tableElement?.removeEventListener('click', handleActionClick);
+                    if ($.fn.DataTable.isDataTable('#bulkAttendanceTable')) {
+                        $('#bulkAttendanceTable').DataTable().destroy();
+                    }
+                });
 
                 return {
                     loadingData,
@@ -206,11 +230,7 @@
             },
         });
 
-        window.bulkAttendanceApp = bulkAttendances.mount('#bulkAttendances');
-
-        window.openDeleteBulkAttendance = bulkAttendance => {
-            window.bulkAttendanceApp.deleteBulkAttendance(bulkAttendance);
-        };
+        bulkAttendances.mount('#bulkAttendances');
     </script>
 
     <style>

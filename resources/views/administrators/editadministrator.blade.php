@@ -33,7 +33,7 @@
             </div>
         @endif
 
-        <form action="{{ route('administrators.update', $administrator->id) }}" method="POST" autocomplete="off">
+        <form id="edit-administrator-app" action="{{ route('administrators.update', $administrator->id) }}" method="POST" autocomplete="off">
             @method('PUT')
             @csrf
 
@@ -214,7 +214,8 @@
                                                     class="form-select"
                                                     id="hr_department_id"
                                                     name="hr_department_id"
-                                                    onchange="filterDesignationOptions(true)"
+                                                    @change="filterDesignationOptions(true)"
+                                                    ref="departmentSelect"
                                                 >
                                                     <option value="" {{ old('hr_department_id', $administrator->hr_department_id) ? '' : 'selected' }}>
                                                         No department
@@ -241,6 +242,7 @@
                                                     class="form-select"
                                                     id="designation_id"
                                                     name="designation_id"
+                                                    ref="designationSelect"
                                                 >
                                                     <option value="" {{ old('designation_id', $administrator->designation_id) ? '' : 'selected' }}>
                                                         No designation
@@ -269,7 +271,7 @@
                                                     class="form-select"
                                                     id="salary_grade_id"
                                                     name="salary_grade_id"
-                                                    onchange="setBasicSalaryFromGrade(this)"
+                                                    @change="setBasicSalaryFromGrade"
                                                 >
                                                     <option value="" {{ old('salary_grade_id', $administrator->salary_grade_id) ? '' : 'selected' }}>
                                                         No salary grade
@@ -302,6 +304,7 @@
                                                     class="form-control"
                                                     id="basic_salary"
                                                     name="basic_salary"
+                                                    ref="basicSalary"
                                                     value="{{ old('basic_salary', $administrator->basic_salary ?? $administrator->salaryGrade?->basic_salary) }}"
                                                     placeholder="0.00"
                                                 >
@@ -342,47 +345,6 @@
                                         </div>
 
                                     </div>
-
-                                    <script>
-                                        function filterDesignationOptions(clearInvalidSelection) {
-                                            const departmentSelect = document.getElementById('hr_department_id');
-                                            const designationSelect = document.getElementById('designation_id');
-
-                                            const selectedOption = designationSelect.options[designationSelect.selectedIndex];
-
-                                            if (
-                                                clearInvalidSelection &&
-                                                selectedOption.value &&
-                                                selectedOption.dataset.department !== departmentSelect.value
-                                            ) {
-                                                designationSelect.value = '';
-                                            }
-
-                                            Array.from(designationSelect.options).forEach((option) => {
-                                                const matchesDepartment =
-                                                    option.dataset.department === departmentSelect.value;
-
-                                                const keepCurrent =
-                                                    !clearInvalidSelection &&
-                                                    option.dataset.current === 'true';
-
-                                                option.hidden =
-                                                    Boolean(option.value) &&
-                                                    !matchesDepartment &&
-                                                    !keepCurrent;
-                                            });
-                                        }
-
-                                        function setBasicSalaryFromGrade(select) {
-                                            const salary = select.options[select.selectedIndex]?.dataset.salary;
-
-                                            if (salary !== undefined) {
-                                                document.getElementById('basic_salary').value = salary;
-                                            }
-                                        }
-
-                                        filterDesignationOptions(false);
-                                    </script>
 
                                 @endcan
 
@@ -475,5 +437,67 @@
 
         </form>
     </div>
+
+    <script>
+        createApp({
+            setup() {
+                const { onMounted, ref } = Vue;
+                const departmentSelect = ref(null);
+                const designationSelect = ref(null);
+                const basicSalary = ref(null);
+
+                const filterDesignationOptions = (clearInvalidSelection) => {
+                    const department = departmentSelect.value;
+                    const designation = designationSelect.value;
+
+                    if (!department || !designation) {
+                        return;
+                    }
+
+                    const selectedOption = designation.options[designation.selectedIndex];
+
+                    if (
+                        clearInvalidSelection &&
+                        selectedOption?.value &&
+                        selectedOption.dataset.department !== department.value
+                    ) {
+                        designation.value = '';
+                    }
+
+                    Array.from(designation.options).forEach((option) => {
+                        const matchesDepartment =
+                            option.dataset.department === department.value;
+                        const keepCurrent =
+                            !clearInvalidSelection &&
+                            option.dataset.current === 'true';
+
+                        option.hidden =
+                            Boolean(option.value) &&
+                            !matchesDepartment &&
+                            !keepCurrent;
+                    });
+                };
+
+                const setBasicSalaryFromGrade = (event) => {
+                    const select = event.currentTarget;
+                    const salary = select.options[select.selectedIndex]?.dataset.salary;
+
+                    if (salary !== undefined && basicSalary.value) {
+                        basicSalary.value.value = salary;
+                    }
+                };
+
+                onMounted(() => filterDesignationOptions(false));
+
+                return {
+                    departmentSelect,
+                    designationSelect,
+                    basicSalary,
+                    filterDesignationOptions,
+                    setBasicSalaryFromGrade,
+                };
+            }
+        }).mount('#edit-administrator-app');
+    </script>
 
 @endsection

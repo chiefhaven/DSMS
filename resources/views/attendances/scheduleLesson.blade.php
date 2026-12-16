@@ -40,7 +40,7 @@
                     <!-- Student -->
                     <div class="form-group mb-3">
                         <label for="student_id" class="form-label">Search student</label>
-                        <input name="student_id" id="student_id" v-model="student" class="form-control" @input="searchStudent()" required>
+                        <input name="student_id" id="student_id" v-model="student" class="form-control" @input="handleStudentInput($event)" required>
                     </div>
 
                     <!-- Lesson -->
@@ -186,6 +186,8 @@
         const clickedDate = ref("");
         const calendarInstance = ref(null);
         const isSubmitting = ref(false);
+        let selectedStudentLabel = '';
+        let $studentInput = null;
 
         // Computed properties
         const finishTime = computed(() => {
@@ -292,10 +294,8 @@
           selectedEvent.value = null;
         };
 
-        let selectedStudentLabel = '';
-
-        const searchStudent = () => {
-          const currentInput = ($('#student_id').val() || '').trim();
+        const handleStudentInput = (event) => {
+          const currentInput = event.target.value.trim();
           if (studentId.value && currentInput !== selectedStudentLabel) {
             studentId.value = '';
           }
@@ -303,7 +303,19 @@
             selectedStudentLabel = '';
           }
           studentsData.value = [];
-          $('#student_id').typeahead({
+        };
+
+        const initStudentAutocomplete = () => {
+          const studentInput = document.querySelector('#lessonSchedule #student_id');
+          if (!studentInput) {
+            return;
+          }
+          if (!window.jQuery?.fn?.typeahead) {
+            throw new Error('Bootstrap typeahead plugin is unavailable.');
+          }
+
+          $studentInput = window.jQuery(studentInput);
+          $studentInput.typeahead({
             minLength: 2,
             autoSelect: false,
             highlight: true,
@@ -529,6 +541,18 @@
         onMounted(() => {
           calendarInitialization();
           fetchSchedules();
+          initStudentAutocomplete();
+        });
+
+        onUnmounted(() => {
+          if ($studentInput) {
+            $studentInput.typeahead('destroy');
+            $studentInput = null;
+          }
+          if (calendarInstance.value) {
+            calendarInstance.value.destroy();
+            calendarInstance.value = null;
+          }
         });
 
         // Watchers
@@ -548,7 +572,7 @@
           eventItems,
           selectedEvent,
           isSubmitting,
-          searchStudent,
+          handleStudentInput,
           submitForm,
           formatDate,
           handleDateClick,

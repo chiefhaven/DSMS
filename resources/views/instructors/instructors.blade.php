@@ -34,19 +34,20 @@
               </div>
           @endif
 
-      <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
+      <div id="instructors-app" class="card border-0 shadow-sm rounded-3 overflow-hidden">
           <div class="card-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
               <div class="d-flex gap-1">
                   <button type="button" id="instructors-table-refresh"
                           class="btn btn-sm btn-outline-secondary rounded-2"
+                          @click="refreshTable"
                           data-bs-toggle="tooltip" title="Refresh table" aria-label="Refresh table">
                       <i class="fa fa-sync-alt"></i>
                   </button>
               </div>
           </div>
           <div class="card-body p-0 position-relative">
-              <div id="instructors-table-error" class="alert alert-danger m-3 d-none" role="alert"></div>
-              <div id="instructors-skeleton" class="table-responsive p-3" aria-hidden="true">
+              <div id="instructors-table-error" class="alert alert-danger m-3" role="alert" v-if="tableError">@{{ tableError }}</div>
+              <div id="instructors-skeleton" class="table-responsive p-3" aria-hidden="true" v-show="!tableReady && !tableError">
                   <table class="table table-vcenter align-middle mb-0 fs-sm w-100">
                       <thead class="bg-light">
                           <tr class="text-uppercase fs-xs text-muted tracking-wide">
@@ -66,8 +67,8 @@
                       </tbody>
                   </table>
               </div>
-              <div id="instructors-table-wrapper" class="table-responsive p-3 d-none">
-                  <table id="instructors-table" class="table table-hover table-vcenter align-middle mb-0 fs-sm w-100">
+              <div id="instructors-table-wrapper" class="table-responsive p-3" v-show="tableReady">
+                  <table id="instructors-table" ref="tableElement" class="table table-hover table-vcenter align-middle mb-0 fs-sm w-100">
                       <thead class="bg-light">
                           <tr class="text-uppercase fs-xs text-muted tracking-wide">
                               <th class="text-center" style="min-width: 100px;">Actions</th>
@@ -126,77 +127,100 @@
     }
   </style>
   <script>
-    $(function () {
-        const table = $('#instructors-table').DataTable({
-            processing: true,
-            serverSide: true,
-            scrollCollapse: true,
-            scrollX: true,
-            ajax: {
-                url: @json(route('instructors.index')),
-                error: function (xhr) {
-                    $('#instructors-table_processing').hide();
-                    $('#instructors-skeleton').addClass('d-none');
-                    $('#instructors-table-wrapper').removeClass('d-none');
-                    $('#instructors-table-error')
-                        .removeClass('d-none')
-                        .text(xhr.status === 401 || xhr.status === 403
-                            ? 'Session expired or access denied. Reload the page.'
-                            : 'Unable to load instructors. Reload the page to try again.');
-                },
-                dataSrc: function (response) {
-                    $('#instructors-skeleton').addClass('d-none');
-                    $('#instructors-table-wrapper').removeClass('d-none');
-                    $('#instructors-table-error').addClass('d-none').text('');
-                    return response.data;
-                }
-            },
-            columns: [
-                { data: 'actions', name: 'actions', className: 'text-center', orderable: false, searchable: false },
-                { data: 'instructor', name: 'fname', className: 'text-nowrap', orderable: false },
-                { data: 'department_name', name: 'department_name', orderable: false, searchable: false },
-                { data: 'assignment', name: 'assignment', orderable: false, searchable: false },
-                { data: 'email', name: 'email', orderable: false },
-                { data: 'phone', name: 'phone' },
-                { data: 'status_badge', name: 'status', orderable: false, searchable: false }
-            ],
-            pageLength: 10,
-            lengthMenu: [10, 25, 50, 100],
-            order: [[1, 'asc']],
-            pagingType: 'simple_numbers',
-            language: {
-                emptyTable: 'No instructors found.',
-                zeroRecords: 'No matching instructors.'
-            },
-            initComplete: function () {
-                this.api().columns.adjust();
-            }
-        });
+    createApp({
+        setup() {
+            const { onMounted, onUnmounted, ref } = Vue;
+            const tableElement = ref(null);
+            const tableReady = ref(false);
+            const tableError = ref('');
+            let table;
+            let deleteHandler;
 
-        $('#instructors-table-refresh').on('click', function () {
-            table.ajax.reload(null, false);
-        });
+            const refreshTable = () => {
+                table?.ajax.reload(null, false);
+            };
 
-        $('#instructors-table').on('click', '.delete-confirm', function (event) {
-            event.preventDefault();
-            const form = $(this).closest('form');
-            const name = $(this).data('name');
+            onMounted(() => {
+                table = $(tableElement.value).DataTable({
+                    processing: true,
+                    serverSide: true,
+                    scrollCollapse: true,
+                    scrollX: true,
+                    ajax: {
+                        url: @json(route('instructors.index')),
+                        error: (xhr) => {
+                            tableReady.value = false;
+                            tableError.value = xhr.status === 401 || xhr.status === 403
+                                ? 'Session expired or access denied. Reload the page.'
+                                : 'Unable to load instructors. Reload the page to try again.';
+                        },
+                        dataSrc: (response) => {
+                            tableError.value = '';
+                            tableReady.value = true;
+                            return response.data;
+                        }
+                    },
+                    columns: [
+                        { data: 'actions', name: 'actions', className: 'text-center', orderable: false, searchable: false },
+                        { data: 'instructor', name: 'fname', className: 'text-nowrap', orderable: false },
+                        { data: 'department_name', name: 'department_name', orderable: false, searchable: false },
+                        { data: 'assignment', name: 'assignment', orderable: false, searchable: false },
+                        { data: 'email', name: 'email', orderable: false },
+                        { data: 'phone', name: 'phone' },
+                        { data: 'status_badge', name: 'status', orderable: false, searchable: false }
+                    ],
+                    pageLength: 10,
+                    lengthMenu: [10, 25, 50, 100],
+                    order: [[1, 'asc']],
+                    pagingType: 'simple_numbers',
+                    language: {
+                        emptyTable: 'No instructors found.',
+                        zeroRecords: 'No matching instructors.'
+                    },
+                    initComplete: function () {
+                        this.api().columns.adjust();
+                    }
+                });
 
-            Swal.fire({
-                title: 'Delete instructor?',
-                text: `Delete ${name}? All lessons belonging to this instructor will be transferred to the Super instructor.`,
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonText: 'Delete',
-                cancelButtonText: 'Cancel',
-                dangerMode: true
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    form.trigger('submit');
-                }
+                deleteHandler = (event) => {
+                    const trigger = event.target.closest('.delete-confirm');
+                    if (!trigger) return;
+
+                    event.preventDefault();
+                    const form = trigger.closest('form');
+                    const name = trigger.dataset.name;
+
+                    Swal.fire({
+                        title: 'Delete instructor?',
+                        text: `Delete ${name}? All lessons belonging to this instructor will be transferred to the Super instructor.`,
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonText: 'Delete',
+                        cancelButtonText: 'Cancel',
+                        dangerMode: true
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            form.submit();
+                        }
+                    });
+                };
+
+                tableElement.value.addEventListener('click', deleteHandler);
             });
-        });
-    });
+
+            onUnmounted(() => {
+                tableElement.value?.removeEventListener('click', deleteHandler);
+                table?.destroy();
+            });
+
+            return {
+                tableElement,
+                tableReady,
+                tableError,
+                refreshTable,
+            };
+        }
+    }).mount('#instructors-app');
   </script>
 
 @endsection

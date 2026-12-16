@@ -33,13 +33,13 @@
     </div>
     <hr>
 
+    <p><strong>Receipt:</strong> {{ $payment->id }}</p>
     <p><strong>Student:</strong> {{ optional($payment->student)->fname }} {{ optional($payment->student)->sname }}</p>
-    <p><strong>Group:</strong> {{ optional($payment->expense)->group }}</p>
-    <p><strong>Expense:</strong> {{ $payment->expense_type }}</p>
+    <p><strong>Expense:</strong> {{ optional($payment->expense)->group ?? '-' }}</p>
     <p><strong>Amount:</strong> K{{ number_format($payment->amount, 2) }}</p>
-    <p><strong>Method:</strong> {{ $payment->payment_method }}</p>
-    <p><strong>Paid By:</strong> {{ optional($payment->paymentUser->administrator)->fname }} {{ optional($payment->paymentUser->administrator)->sname }}</p>
-    <p><strong>Date:</strong> {{ \Carbon\Carbon::parse($payment->paid_at)->format('j M, Y H:i') }}</p>
+    <p><strong>Method:</strong> {{ $payment->payment_method ?? '-' }}</p>
+    <p><strong>Paid By:</strong> {{ optional(optional($payment->paymentUser)->administrator)->fname ?? '-' }} {{ optional(optional($payment->paymentUser)->administrator)->sname }}</p>
+    <p><strong>Date:</strong> {{ $payment->payment_date ? \Carbon\Carbon::parse($payment->payment_date)->format('j M, Y H:i') : '-' }}</p>
 
     <hr>
     <p class="text-center">Thank you for choosing DARON!</p>

@@ -202,7 +202,7 @@ class AnnouncementController extends Controller
         }
 
         return response()->json([
-            'message' => 'Announcement queued successfully',
+            'message' => 'Announcement sent successfully',
             'recipients' => $queuedCount
         ], 200);
     }

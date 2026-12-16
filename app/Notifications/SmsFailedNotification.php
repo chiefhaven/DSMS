@@ -2,14 +2,10 @@
 
 namespace App\Notifications;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class SmsFailedNotification extends Notification
+class SmsFailedNotification extends QueuedNotification
 {
-    use Queueable;
 
     public function __construct(public int $reportId) {}
 

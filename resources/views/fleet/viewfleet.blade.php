@@ -22,7 +22,6 @@
 <div class="bg-body-light">
   <div class="content content-full">
     <div>
-      <a class="fs-sm text-muted" href="{{ route('fleet.index') }}"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to fleet</a>
       <div class="d-flex align-items-center gap-2">
         <h1 class="fs-3 fw-semibold mt-2 mb-1 flex-grow-1">{{ $fleet->car_brand_model }}</h1>
         @can('edit fleet')
@@ -62,7 +61,7 @@
                                  alt="{{ $fleet->car_brand_model }}"
                                  class="img-fluid rounded-3 bg-body-light w-100 p-3"
                                  style="height: 220px; object-fit: contain;"
-                                 onerror="this.onerror=null; this.src='{{ asset('media/fleet/driving-school-car-default.png') }}'">
+                                 data-fallback-src="{{ asset('media/fleet/driving-school-car-default.png') }}">
                         </div>
                         @if ($fleet->car_description)
                             <p class="text-muted fs-sm">{{ $fleet->car_description }}</p>

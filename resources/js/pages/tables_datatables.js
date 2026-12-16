@@ -1,74 +1,73 @@
-/*
- *  Document   : tables_datatables.js
- *  Author     : pixelcave
- *  Description: Custom JS code used in Plugin Init Example Page
- */
+import { createApp } from 'vue/dist/vue.esm-bundler.js';
 
-// DataTables, for more examples you can check out https://www.datatables.net/
-class pageTablesDatatables {
-  /*
-   * Init DataTables functionality
-   *
-   */
-  static initDataTables() {
-    // Override a few default classes
-    jQuery.extend(jQuery.fn.dataTable.ext.classes, {
-      sWrapper: "dataTables_wrapper dt-bootstrap5",
-      sFilterInput: "form-control",
-      sLengthSelect: "form-select"
-    });
+const tableSelectors = [
+  '.js-dataTable-full',
+  '.js-dataTable-buttons',
+];
 
-    // Override a few defaults
-    jQuery.extend(true, jQuery.fn.dataTable.defaults, {
-      language: {
-        lengthMenu: "_MENU_",
-        search: "_INPUT_",
-        searchPlaceholder: "Search..",
-        info: "Page <strong>_PAGE_</strong> of <strong>_PAGES_</strong>",
-        paginate: {
-          first: '<i class="fa fa-angle-double-left"></i>',
-          previous: '<i class="fa fa-angle-left"></i>',
-          next: '<i class="fa fa-angle-right"></i>',
-          last: '<i class="fa fa-angle-double-right"></i>'
-        }
-      }
-    });
+function initDataTables() {
+  jQuery.extend(jQuery.fn.dataTable.ext.classes, {
+    sWrapper: 'dataTables_wrapper dt-bootstrap5',
+    sFilterInput: 'form-control',
+    sLengthSelect: 'form-select',
+  });
 
-    // Override buttons default classes
-    jQuery.extend(true, jQuery.fn.DataTable.Buttons.defaults, {
-      dom: {
-        button: {
-          className: 'btn btn-sm btn-primary'
-        },
-      }
-    });
+  jQuery.extend(true, jQuery.fn.dataTable.defaults, {
+    language: {
+      lengthMenu: '_MENU_',
+      search: '_INPUT_',
+      searchPlaceholder: 'Search..',
+      info: 'Page <strong>_PAGE_</strong> of <strong>_PAGES_</strong>',
+      paginate: {
+        first: '<i class="fa fa-angle-double-left"></i>',
+        previous: '<i class="fa fa-angle-left"></i>',
+        next: '<i class="fa fa-angle-right"></i>',
+        last: '<i class="fa fa-angle-double-right"></i>',
+      },
+    },
+  });
 
-    // Init full DataTable
-    jQuery('.js-dataTable-full').DataTable({
-      pageLength: 5,
-      lengthMenu: [[5, 10, 20], [5, 10, 20]],
-      autoWidth: false
-    });
+  jQuery.extend(true, jQuery.fn.DataTable.Buttons.defaults, {
+    dom: {
+      button: {
+        className: 'btn btn-sm btn-primary',
+      },
+    },
+  });
 
-    // Init DataTable with Buttons
-    jQuery('.js-dataTable-buttons').DataTable({
-      pageLength: 5,
-      lengthMenu: [[5, 10, 20], [5, 10, 20]],
-      autoWidth: false,
-      buttons: ['copy', 'csv', 'excel', 'pdf', 'print'],
-      dom: "<'row'<'col-sm-12'<'text-center bg-body-light py-2 mb-2'B>>>" +
-            "<'row'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>><'row'<'col-sm-12'tr>><'row'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>"
-    });
-  }
+  jQuery(tableSelectors[0]).DataTable({
+    pageLength: 5,
+    lengthMenu: [[5, 10, 20], [5, 10, 20]],
+    autoWidth: false,
+  });
 
-  /*
-   * Init functionality
-   *
-   */
-  static init() {
-    this.initDataTables();
-  }
+  jQuery(tableSelectors[1]).DataTable({
+    pageLength: 5,
+    lengthMenu: [[5, 10, 20], [5, 10, 20]],
+    autoWidth: false,
+    buttons: ['copy', 'csv', 'excel', 'pdf', 'print'],
+    dom: "<'row'<'col-sm-12'<'text-center bg-body-light py-2 mb-2'B>>>" +
+      "<'row'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>><'row'<'col-sm-12'tr>><'row'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
+  });
 }
 
-// Initialize when page loads
-Dashmix.onLoad(pageTablesDatatables.init());
+function destroyDataTables() {
+  tableSelectors.forEach((selector) => {
+    if (jQuery.fn.DataTable.isDataTable(selector)) {
+      jQuery(selector).DataTable().destroy();
+    }
+  });
+}
+
+const root = document.querySelector('#datatables-vue-app');
+
+if (root) {
+  createApp({
+    mounted() {
+      initDataTables();
+    },
+    beforeUnmount() {
+      destroyDataTables();
+    },
+  }).mount(root);
+}

@@ -2,18 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendSmsMessage;
 use GuzzleHttp\Client;
 use RealRashid\SweetAlert\Facades\Alert;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\notification_template;
+use App\Notifications\StudentTemplateEmailNotification;
 use App\Models\Setting;
+use App\Services\StudentNotificationTemplateCatalog;
+use App\Services\StudentNotificationTemplateService;
 use Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 class NotificationController extends Controller
 {
@@ -404,6 +409,7 @@ class NotificationController extends Controller
     // Send SMS for enrollment, payments, and balance reminders
     public function balanceSMS($studentId, $type)
     {
+        $type = StudentNotificationTemplateCatalog::normalizeLegacySmsType((string) $type);
         $student = Student::with(['user', 'invoice', 'course'])->find($studentId);
 
         if (!$student) {
@@ -411,63 +417,137 @@ class NotificationController extends Controller
             return back();
         }
 
-        if (empty($student->phone)) {
-            Alert::toast('Student phone number is missing', 'error');
-            return back();
-        }
-
-        $invoice = $student->invoice;
-        $course  = $student->course;
-
-        // Handle missing invoice
-        if (!$invoice) {
-            Alert::toast('No invoice found for this student', 'error');
-            return back();
-        }
-
-        $balance = (float) $invoice->invoice_balance;
-
-        // Check if balance is zero
-        if ($balance <= 0) {
-            Alert::toast('No outstanding balance to remind.', 'info');
-            return back();
-        }
-
         $variables = [
             "first_name"    => $student->fname ?? '',
             "middle_name"   => $student->mname ?? '',
             "sir_name"      => $student->sname ?? '',
-            "invoice_total" => number_format($invoice->invoice_total, 2),
-            "invoice_paid"  => number_format($invoice->invoice_amount_paid, 2),
-            "balance"       => number_format($invoice->invoice_balance, 2),
-            "due_date"      => $invoice->invoice_payment_due_date
-                                ? $invoice->invoice_payment_due_date->format('j F, Y')
-                                : 'N/A',
-            "course_name"   => $course->name ?? 'N/A',
         ];
 
-        $template = notification_template::where('type', $type)->first();
+        if ($type !== 'New-registration') {
+            $invoice = $student->invoice;
+            if (!$invoice) {
+                Alert::toast('No invoice found for this student', 'error');
+                return back();
+            }
 
-        if (!$template) {
+            $balance = (float) $invoice->invoice_balance;
+            if ($type === 'Balance' && $balance <= 0) {
+                Alert::toast('No outstanding balance to remind.', 'info');
+                return back();
+            }
+
+            $variables += [
+                'invoice_total' => number_format($invoice->invoice_total, 2),
+                'invoice_paid' => number_format($invoice->invoice_amount_paid, 2),
+                'balance' => number_format($invoice->invoice_balance, 2),
+                'due_date' => $invoice->invoice_payment_due_date
+                    ? $invoice->invoice_payment_due_date->format('j F, Y')
+                    : 'N/A',
+                'course_name' => $student->course->name ?? 'N/A',
+            ];
+        }
+
+        $definition = StudentNotificationTemplateCatalog::definitions()[$type] ?? null;
+        if (!$definition || !in_array('sms', $definition['channels'], true)) {
             Alert::toast('SMS template not found', 'error');
             return back();
         }
 
-        $smsBody = $template->body;
-        foreach ($variables as $key => $value) {
-            $smsBody = str_replace('{' . strtoupper($key) . '}', $value, $smsBody);
-        }
+        $smsBody = app(StudentNotificationTemplateService::class)->renderSms(
+            $type,
+            $definition['body_default'] ?? '',
+            $variables
+        );
 
-        $response = $this->sendSMS($smsBody, $student->phone);
-
-        if (isset($response['statusCode']) && $response['statusCode'] == 200) {
-            Alert::toast($response['message'] ?? 'SMS sent successfully', 'success');
+        $smsQueued = false;
+        if (!empty($student->phone)) {
+            try {
+                SendSmsMessage::dispatch($smsBody, $student->phone)
+                    ->onConnection('database')
+                    ->afterCommit();
+                $smsQueued = true;
+            } catch (Throwable $exception) {
+                Log::error('Student template SMS could not be queued.', [
+                    'student_id' => $student->id,
+                    'template_type' => $type,
+                    'exception' => get_class($exception),
+                ]);
+            }
         } else {
-            $errorMessage = $response['message'] ?? 'Failed to send SMS';
-            Alert::toast($errorMessage, 'error');
+            Log::warning('Student template SMS could not be queued: phone number missing.', [
+                'student_id' => $student->id,
+                'template_type' => $type,
+            ]);
         }
+
+        $emailRequired = in_array('email', $definition['channels'], true);
+        $emailQueued = !$emailRequired || $this->queueStudentTemplateEmail($student, $type, $variables);
+        $allQueued = $smsQueued && $emailQueued;
+
+        if ($type === 'Balance' && $allQueued) {
+            $message = 'Balance reminder sent';
+        } elseif ($emailRequired) {
+            $message = match (true) {
+                $allQueued => 'SMS and email notifications queued successfully.',
+                $smsQueued => 'SMS queued, but the student email could not be queued.',
+                $emailQueued => 'Email queued, but SMS could not be queued.',
+                default => 'SMS and email notifications could not be queued.',
+            };
+        } else {
+            $message = $smsQueued
+                ? 'SMS sent successfully'
+                : 'SMS could not be queued.';
+        }
+
+        Alert::toast($message, $allQueued || (!$emailRequired && $smsQueued) ? 'success' : 'warning');
 
         return back();
+    }
+
+    private function queueStudentTemplateEmail(Student $student, string $type, array $variables): bool
+    {
+        $user = $student->user;
+        if (!$user || !filter_var($user->email, FILTER_VALIDATE_EMAIL)) {
+            Log::warning('Student template email could not be queued: valid student email missing.', [
+                'student_id' => $student->id,
+                'template_type' => $type,
+            ]);
+            return false;
+        }
+
+        $definition = StudentNotificationTemplateCatalog::definitions()[$type] ?? null;
+        if (!$definition || !in_array('email', $definition['channels'], true)) {
+            Log::error('Student email template is not defined.', [
+                'student_id' => $student->id,
+                'template_type' => $type,
+            ]);
+            return false;
+        }
+
+        try {
+            $templateData = array_change_key_case($variables, CASE_UPPER);
+            $templateBody = implode("\n\n", array_filter([
+                $definition['email_greeting'] ?? '',
+                $definition['email_intro'] ?? '',
+                $definition['email_outro'] ?? '',
+                $definition['email_salutation'] ?? '',
+            ], static fn (string $part): bool => trim($part) !== ''));
+            $templates = app(StudentNotificationTemplateService::class);
+            $subject = $templates->render($definition['email_subject'] ?? '', $templateData);
+            $body = $templates->render($templateBody, $templateData);
+
+            $user->notify(new StudentTemplateEmailNotification($type, $subject, $body, $templateData));
+        } catch (Throwable $exception) {
+            Log::error('Student template email could not be queued.', [
+                'student_id' => $student->id,
+                'template_type' => $type,
+                'exception' => get_class($exception),
+            ]);
+
+            return false;
+        }
+
+        return true;
     }
 
     public function announcementSMS(){
@@ -541,7 +621,7 @@ class NotificationController extends Controller
             'middle_name'               => $student->mname  ?? '',
             'sir_name'                  => $student->sname  ?? '',
             'total_attendance_entered'  => $attendanceCount,
-            'attendance_difference'     => $attendance_balance,
+            'attendance_balance'        => $attendance_balance,
             'total_required_attendance' => $attendanceRequired,
             'attendance_date'           => $attendanceLatest,
             'car_assigned'              => $fleet
@@ -555,23 +635,29 @@ class NotificationController extends Controller
                 : '',
         ];
 
-        $template = notification_template::where('type', $type)->first();
-
-        if (!$template) {
+        $definition = StudentNotificationTemplateCatalog::definitions()[$type] ?? null;
+        if (!$definition || !in_array('sms', $definition['channels'], true)) {
             Alert::toast("SMS template '{$type}' not found", 'error');
             return back();
         }
 
-        $body = $template->body;
+        $body = app(StudentNotificationTemplateService::class)->renderSms(
+            $type,
+            $definition['body_default'] ?? '',
+            $variables
+        );
 
-        foreach ($variables as $key => $value) {
-            $body = str_replace('{' . strtoupper($key) . '}', (string) $value, $body);
-        }
+        SendSmsMessage::dispatch($body, $destination)
+            ->onConnection('database')
+            ->afterCommit();
 
-        $response = $this->sendSMS($body, $destination);
-
-        $status = $response['statusCode'] == '200' ? 'success' : 'error';
-        Alert::toast($response['message'], $status);
+        $emailQueued = $this->queueStudentTemplateEmail($student, $type, $variables);
+        Alert::toast(
+            $emailQueued
+                ? 'SMS sent successfully'
+                : 'SMS sent successfully, but the student email could not be queued.',
+            $emailQueued ? 'success' : 'warning'
+        );
 
         return back();
     }

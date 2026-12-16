@@ -22,7 +22,7 @@
   <script src="{{ asset('js/plugins/datatables-buttons/buttons.html5.min.js') }}"></script>
 
   <!-- Page JS Code -->
-  <script src="{{ asset('js/pages/tables_datatables.js') }}"></script>
+  @vite(['resources/js/pages/tables_datatables.js'])
 @endsection
 
 @section('content')
@@ -43,7 +43,7 @@
   <!-- END Hero -->
 
   <!-- Page Content -->
-  <div class="content">
+  <div id="datatables-vue-app" class="content">
     <!-- Info -->
     <div class="block block-rounded">
       <div class="block-header block-header-default">

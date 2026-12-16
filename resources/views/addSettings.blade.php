@@ -113,11 +113,12 @@
       </div>
       <div class="tab-pane fade" id="search-photos" role="tabpanel" aria-labelledby="search-photos-tab">
         <div class="row">
-          <form class="mb-5" id="invoiceSettings">
+          <div id="invoice-settings-app">
+          <form class="mb-5" id="invoiceSettings" @submit.prevent="updateInvoiceSettings">
             <div class="row g-sm push">
               <div class="container">
                 <div class="form-floating mb-4">
-                    <textarea class="form-control" id="header" name="header" style="height: 200px" value="" placeholder="Description here"></textarea>
+                    <textarea class="form-control" id="header" name="header" v-model="header" style="height: 200px" placeholder="Description here"></textarea>
                     <label class="form-label" for="example-textarea-floating">Header text</label>
                 </div>
                 <div class="form-group mb-4">
@@ -125,11 +126,11 @@
                     <input type="file" class="form-control" id="invoice_logo" name="invoice_logo" placeholder="logo">
                 </div>
                 <div class="form-floating mb-4">
-                    <input type="text" class="form-control" id="due" name="due" placeholder="due">
+                    <input type="text" class="form-control" id="due" name="due" v-model="due" placeholder="due">
                     <label class="form-label" for="example-email-input-floating">Default invoice due (days)</label>
                 </div>
                 <div class="form-floating mb-4">
-                    <input type="text" class="form-control" id="prefix" name="prefix" placeholder="prefix">
+                    <input type="text" class="form-control" id="prefix" name="prefix" v-model="prefix" placeholder="prefix">
                     <label class="form-label" for="example-email-input-floating">Invoice number prefix</label>
                 </div>
               </div>
@@ -140,11 +141,11 @@
                 </div>
               </div>
               <div class="form-floating mb-4">
-                  <textarea class="form-control" id="terms" name="terms" style="height: 200px" value="" placeholder="Description here"></textarea>
+                  <textarea class="form-control" id="terms" name="terms" v-model="terms" style="height: 200px" placeholder="Description here"></textarea>
                   <label class="form-label" for="example-textarea-floating">Invoice terms</label>
               </div>
               <div class="form-floating mb-4">
-                  <textarea class="form-control" id="footer" name="footer" style="height: 200px" value="" placeholder="Description here"></textarea>
+                  <textarea class="form-control" id="footer" name="footer" v-model="footer" style="height: 200px" placeholder="Description here"></textarea>
                   <label class="form-label" for="example-textarea-floating">Footer text</label>
               </div>
             </div>
@@ -152,6 +153,7 @@
                 <button type="submit" class="btn btn-primary rounded-pill px-4" id="invoicesettings-update">Save</button>
             </x-form-actions>
           </form>
+          </div>
         </div>
       </div>
       <div class="tab-pane fade" id="search-customers" role="tabpanel" aria-labelledby="search-customers-tab">
@@ -165,56 +167,61 @@
   </div>
   <!-- END Hero -->
 
-  <script type="text/javascript">
+  <script>
+    createApp({
+      setup() {
+        const terms = ref('');
+        const header = ref('');
+        const footer = ref('');
+        const prefix = ref('');
+        const due = ref('');
 
-    $.ajaxSetup({
-        headers: {
-            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-        }
-    });
+        const updateInvoiceSettings = async () => {
+          const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+          const logo = document.getElementById('logo')?.value ?? '';
 
-    $("#invoicesettings-update").click(function(e){
+          try {
+            const response = await axios.post(
+              @json(url('/invoicesettings-update')),
+              {
+                terms: terms.value,
+                header: header.value,
+                footer: footer.value,
+                year: '',
+                prefix: prefix.value,
+                due: due.value,
+                invoice_logo: logo,
+              },
+              {
+                headers: {
+                  'X-CSRF-TOKEN': csrfToken,
+                  'X-Requested-With': 'XMLHttpRequest',
+                },
+              }
+            );
 
-        e.preventDefault();
+            if (response.data) {
+              window.location.reload();
+            }
+          } catch (error) {
+            await Swal.fire({
+              icon: 'error',
+              title: 'Unable to save invoice settings',
+              text: error.response?.data?.message || 'Please try again.',
+            });
+          }
+        };
 
-       var terms = $('#terms').val();
-       var header = $('#header').val();
-       var footer = $('#footer').val();
-       var year = $('#year').val();
-       var prefix = $('#prefix').val();
-       var due = $('#due').val();
-       var logo = $('#logo').val();
-
-        $.ajax({
-           type:'POST',
-           url:"{{ url('/invoicesettings-update') }}",
-           data:{
-            terms:terms,
-            header:header,
-            footer:footer,
-            year:year,
-            prefix:prefix,
-            due:due,
-            invoice_logo:logo},
-           success:function(response){
-                if(response){
-                    location.reload();
-                }else{
-                    printErrorMsg(data.error);
-                }
-           }
-        });
-
-    });
-
-    function printErrorMsg (msg) {
-        $(".print-error-msg").find("ul").html('');
-        $(".print-error-msg").css('display','block');
-        $.each( msg, function( key, value ) {
-            $(".print-error-msg").find("ul").append('<li>'+value+'</li>');
-        });
-    }
-
-</script>
+        return {
+          terms,
+          header,
+          footer,
+          prefix,
+          due,
+          updateInvoiceSettings,
+        };
+      },
+    }).mount('#invoice-settings-app');
+  </script>
 
 @endsection

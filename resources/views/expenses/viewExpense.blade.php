@@ -478,22 +478,6 @@
         })
         app.mount('#expense')
     </script>
-    <script type="text/javascript">
-        $('.delete-confirm').on('click', function (e) {
-            e.preventDefault();
-            var form = $(this).parents('form');
-            Swal.fire({
-                title: 'Remove student',
-                text: 'Do you want to remove student from this expense?',
-                icon: 'error',
-                confirmButtonText: 'Yes'
-            }).then((result) => {
-                if (result.isConfirmed)
-                    form.submit();
-            });
-        });
-
-    </script>
     <style>
         .skeleton {
             background: linear-gradient(90deg, #e9edf3 25%, #f4f7fb 50%, #e9edf3 75%);

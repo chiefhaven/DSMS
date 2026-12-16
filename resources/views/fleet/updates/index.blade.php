@@ -43,7 +43,7 @@
                                          alt="{{ $fleet->car_brand_model }}"
                                          class="img-fluid rounded-3 bg-body-light w-100 p-3"
                                          style="height: 220px; object-fit: contain;"
-                                         onerror="this.onerror=null; this.src='{{ asset('media/fleet/driving-school-car-default.png') }}'">
+                                         data-fallback-src="{{ asset('media/fleet/driving-school-car-default.png') }}">
                                 </div>
                                 @if ($fleet->car_description)
                                     <p class="text-muted fs-sm">{{ $fleet->car_description }}</p>

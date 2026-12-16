@@ -3,9 +3,8 @@
 namespace App\Notifications;
 
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class PayslipIssued extends Notification
+class PayslipIssued extends QueuedNotification
 {
     public function __construct(
         private string $monthLabel,

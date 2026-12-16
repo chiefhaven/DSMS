@@ -3,14 +3,10 @@
 namespace App\Notifications;
 
 use App\Notifications\Channels\SmsChannel;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class StudentClassAssignment extends Notification implements ShouldQueue
+class StudentClassAssignment extends QueuedNotification
 {
-    use Queueable;
 
     protected $classRoom;
     protected $student;
@@ -93,6 +89,25 @@ class StudentClassAssignment extends Notification implements ShouldQueue
             url('/dashboard')
         );
 
+    }
+
+    public function smsTemplateData(): array
+    {
+        return [
+            'STUDENT_FIRST_NAME' => $this->student['fname'] ?? '',
+            'STUDENT_MIDDLE_NAME' => $this->student['mname'] ?? '',
+            'STUDENT_SIR_NAME' => $this->student['sname'] ?? '',
+            'CLASSROOM_NAME' => $this->classRoom['name'] ?? '',
+            'INSTRUCTOR_FIRST_NAME' => $this->instructor['fname'] ?? '',
+            'INSTRUCTOR_SIR_NAME' => $this->instructor['sname'] ?: 'Instructor',
+            'INSTRUCTOR_PHONE' => $this->instructor['phone'] ?? '+265',
+            'DASHBOARD_URL' => url('/dashboard'),
+        ];
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return $this->smsTemplateData();
     }
 
     /**

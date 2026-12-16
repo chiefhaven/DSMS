@@ -127,38 +127,6 @@
 
   <!-- END Hero -->
 
-  <script type="text/javascript">
-      var path = "{{ route('attendance-student-search') }}";
-      var selectedStudentLabel = '';
-      var $studentInput = $('#student');
-      $studentInput.on('input.studentAutocomplete', function () {
-          if (this.value.trim() !== selectedStudentLabel) {
-              selectedStudentLabel = '';
-          }
-      });
-      $studentInput.typeahead({
-          minLength: 2,
-          autoSelect: true,
-          highlight: true,
-          source:  function (query, process) {
-          if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
-              return process([]);
-          }
-          return $.get(path, { search: query })
-              .done(data => process(data.map(student => student.text)))
-              .fail(() => {
-                  Swal.fire('Error', 'Unable to search students. Please try again.', 'error');
-                  process([]);
-              });
-          },
-          updater: function (studentName) {
-              selectedStudentLabel = studentName;
-              return studentName;
-          }
-      });
-  </script>
-
-
 <script type="text/javascript">
   function showTime() {
     var date = new Date(),

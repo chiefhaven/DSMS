@@ -5,14 +5,10 @@ namespace App\Notifications;
 use App\Notifications\Channels\SmsChannel;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class LessonScheduled extends Notification implements ShouldQueue
+class LessonScheduled extends QueuedNotification
 {
-    use Queueable;
 
     protected $student;
     protected $instructor;
@@ -67,6 +63,32 @@ class LessonScheduled extends Notification implements ShouldQueue
             $this->pivotData['location'] ?? 'N/A',
             url('/student/schedule')
         );
+    }
+
+    public function smsTemplateData(): array
+    {
+        return [
+            'LESSON' => $this->pivotData['lesson'] ?? 'N/A',
+            'INSTRUCTOR' => $this->instructor->fname ?? 'Instructor',
+            'DATE' => $this->scheduleDate->format('F j, Y'),
+            'TIME' => $this->scheduleDate->format('g:i A'),
+            'LOCATION' => $this->pivotData['location'] ?? 'N/A',
+            'SCHEDULE_URL' => url('/student/schedule'),
+        ];
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return [
+            'LESSON_NAME' => $this->pivotData['lesson_name'] ?? 'A Lesson',
+            'STUDENT_FIRST_NAME' => $this->student->fname ?? 'Student',
+            'INSTRUCTOR_FIRST_NAME' => $this->instructor->fname ?? '',
+            'INSTRUCTOR_SIR_NAME' => $this->instructor->sname ?? '',
+            'LOCATION' => $this->pivotData['location'] ?? 'N/A',
+            'STATUS' => $this->pivotData['status'] ?? 'scheduled',
+            'DATE' => $this->scheduleDate->format('l, F j, Y'),
+            'TIME' => $this->scheduleDate->format('g:i A'),
+        ];
     }
 
     public function toDatabase($notifiable)

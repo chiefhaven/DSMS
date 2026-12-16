@@ -9,7 +9,6 @@ use App\Services\FleetDueNotificationService;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -117,35 +116,35 @@ class FleetDueNotificationsTest extends TestCase
 
         $this->artisan('fleet:notify-dues')->assertExitCode(0);
 
-        Notification::assertSentToTimes($instructor, FleetDueNotification::class, 6);
-        Notification::assertSentToTimes($permittedAdmin, FleetDueNotification::class, 6);
-        Notification::assertSentToTimes($permittedSuperAdmin, FleetDueNotification::class, 6);
+        Notification::assertSentToTimes($instructor, FleetDueNotification::class, 3);
+        Notification::assertSentToTimes($permittedAdmin, FleetDueNotification::class, 3);
+        Notification::assertSentToTimes($permittedSuperAdmin, FleetDueNotification::class, 3);
         Notification::assertNotSentTo($unpermittedAdmin, FleetDueNotification::class);
         Notification::assertNotSentTo($nonAdminWithPermission, FleetDueNotification::class);
         Notification::assertSentTo($instructor, FleetDueNotification::class, function ($notification, $channels) use ($instructor) {
             $data = $notification->toDatabase($instructor);
 
-            return $channels === ['database']
+            return in_array('database', $channels, true)
                 && $data['due_type'] === 'insurance_expiry'
                 && str_contains($data['due_item'], 'Insurance due by');
         });
         Notification::assertSentTo($instructor, FleetDueNotification::class, function ($notification, $channels) {
-            return $channels === ['mail'];
+            return in_array('mail', $channels, true);
         });
         $this->assertSame(9, DB::table('fleet_due_notification_logs')->count());
         $this->assertSame(9, DB::table('fleet_due_notification_logs')->where('fleet_id', $fleet->id)->count());
 
         $this->artisan('fleet:notify-dues')->assertExitCode(0);
-        Notification::assertSentToTimes($instructor, FleetDueNotification::class, 6);
-        Notification::assertSentToTimes($permittedAdmin, FleetDueNotification::class, 6);
-        Notification::assertSentToTimes($permittedSuperAdmin, FleetDueNotification::class, 6);
+        Notification::assertSentToTimes($instructor, FleetDueNotification::class, 3);
+        Notification::assertSentToTimes($permittedAdmin, FleetDueNotification::class, 3);
+        Notification::assertSentToTimes($permittedSuperAdmin, FleetDueNotification::class, 3);
         $this->assertSame(9, DB::table('fleet_due_notification_logs')->count());
 
         $this->travelTo(Carbon::parse('2026-11-27 07:00:00', 'Africa/Harare'));
         $this->artisan('fleet:notify-dues')->assertExitCode(0);
-        Notification::assertSentToTimes($instructor, FleetDueNotification::class, 12);
-        Notification::assertSentToTimes($permittedAdmin, FleetDueNotification::class, 12);
-        Notification::assertSentToTimes($permittedSuperAdmin, FleetDueNotification::class, 12);
+        Notification::assertSentToTimes($instructor, FleetDueNotification::class, 6);
+        Notification::assertSentToTimes($permittedAdmin, FleetDueNotification::class, 6);
+        Notification::assertSentToTimes($permittedSuperAdmin, FleetDueNotification::class, 6);
         $this->assertSame(18, DB::table('fleet_due_notification_logs')->count());
     }
 
@@ -161,7 +160,7 @@ class FleetDueNotificationsTest extends TestCase
         $this->assertTrue(Role::findByName('superAdmin', 'web')->hasPermissionTo($permission));
     }
 
-    public function test_email_failure_is_logged_without_undoing_the_in_app_notification(): void
+    public function test_notification_is_queued_without_undoing_the_deduplication_log(): void
     {
         $recipient = $this->createUser('Permitted admin', 'admin@example.test');
         $fleet = $this->createFleet(null, [
@@ -170,23 +169,6 @@ class FleetDueNotificationsTest extends TestCase
             'odometer_km' => null,
             'next_service_km' => null,
         ]);
-        $exception = new \RuntimeException('SMTP unavailable');
-
-        Notification::shouldReceive('sendNow')
-            ->once()
-            ->with($recipient, \Mockery::type(FleetDueNotification::class), ['database']);
-        Notification::shouldReceive('sendNow')
-            ->once()
-            ->with($recipient, \Mockery::type(FleetDueNotification::class), ['mail'])
-            ->andThrow($exception);
-        Log::shouldReceive('error')
-            ->once()
-            ->with('Fleet due email notification failed.', \Mockery::on(function ($context) use ($recipient, $fleet, $exception) {
-                return $context['recipient_id'] === $recipient->id
-                    && $context['fleet_id'] === $fleet->id
-                    && $context['exception'] === $exception;
-            }));
-
         $sent = app(FleetDueNotificationService::class)->notify(
             $fleet,
             $recipient,
@@ -196,6 +178,7 @@ class FleetDueNotificationsTest extends TestCase
         );
 
         $this->assertTrue($sent);
+        Notification::assertSentTo($recipient, FleetDueNotification::class);
         $this->assertSame(1, DB::table('fleet_due_notification_logs')->count());
     }
 

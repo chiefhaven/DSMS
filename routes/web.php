@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\SystemActivityController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\InvoiceController;
@@ -46,6 +47,10 @@ Route::post('/', [HomeController::class,'index'])->middleware('auth')->name('das
 Route::get('/summaryData', [HomeController::class,'summaryData'])->middleware(['auth', 'permission:access management'])->name('summaryData');
 Route::get('/instructorSummaryData', [HomeController::class,'instructorSummaryData'])->middleware(['auth'])->name('instructorSummaryData');
 Route::get('/', [HomeController::class,'index'])->middleware('auth')->name('dashboard.home');
+Route::middleware(['auth', 'permission:access management'])->group(function () {
+    Route::get('/system-activities', [SystemActivityController::class, 'index'])->name('system-activities.index');
+    Route::get('/system-activities/data', [SystemActivityController::class, 'data'])->name('system-activities.data');
+});
 Route::get('/my-hrm', [InstructorController::class, 'myHrm'])->middleware('auth')->name('instructor.my-hrm');
 Route::post('/my-hrm/leave-requests', [LeaveRequestController::class, 'store'])->middleware('auth')->name('instructor.leave-requests.store');
 Route::post('/my-hrm/leave-requests/{leaveRequest}/cancel', [LeaveRequestController::class, 'cancel'])->middleware('auth')->name('instructor.leave-requests.cancel');
@@ -53,7 +58,7 @@ Route::post('/my-hrm/leave-requests/{leaveRequest}/cancel', [LeaveRequestControl
 Auth::routes();
 
 Route::post('/send-balance-sms/{student}/{type}', [NotificationController::class, 'balanceSMS'])->middleware('auth')->name('send-balance-sms');
-Route::get('/sms-templates', [NotificationTemplateController::class, 'create'])->middleware('auth')->name('sms_templates');
+Route::get('/notification-templates', [NotificationTemplateController::class, 'create'])->middleware('auth')->name('notification_templates');
 Route::post('/update-notification-templates/{template}', [NotificationTemplateController::class, 'update'])->middleware('auth')->name('update_notification_templates');
 
 
@@ -317,6 +322,10 @@ Route::get('/knowledge', [knowledgeController::class, 'index'])->middleware('aut
 Route::get("/scan-to-pay", function(){
     return view("expenses.scanToPay");
  })->middleware(['auth', 'permission:record expense payments']);
+
+Route::post('/scan-to-pay/authorize', [RoleDispatcherController::class, 'authorizeExpenseScan'])
+    ->middleware(['auth', 'permission:record expense payments'])
+    ->name('expense-scan.authorize');
 
 require __DIR__.'/student-resources.php';
 require __DIR__.'/operations-resources.php';

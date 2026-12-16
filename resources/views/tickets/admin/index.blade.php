@@ -69,11 +69,6 @@
         @endif
 
         <div class="block block-rounded block-bordered">
-            <div class="block-header block-header-default">
-                <h2 class="block-title" id="student-tickets-table-title">
-                    <i class="fa fa-list text-primary me-2" aria-hidden="true"></i>All tickets
-                </h2>
-            </div>
             <div class="block-content block-content-full fs-sm">
                 <div id="ticket-table-error" class="alert alert-danger d-none" role="alert"></div>
                 <table id="student-tickets-table" class="table table-striped table-hover table-vcenter align-middle mb-0 fs-sm w-100" aria-labelledby="student-tickets-table-title">
@@ -93,86 +88,123 @@
                 </table>
             </div>
         </div>
+        <div id="ticket-admin-vue-app"></div>
     </div>
 @endsection
 
 @push('scripts')
     <script>
-        $(function () {
-            if ($.fn.datepicker) {
-                $('.js-datepicker').datepicker({
-                    format: 'yyyy-mm-dd',
-                    autoclose: true,
-                    todayHighlight: true
+        Vue.createApp({
+            setup() {
+                const { onMounted, onUnmounted } = Vue;
+                let table = null;
+                let datePicker = null;
+                const filterElements = [];
+
+                const reloadTickets = () => {
+                    const dateFrom = document.getElementById('ticket-date-from').value;
+                    const dateTo = document.getElementById('ticket-date-to').value;
+
+                    if (dateFrom && dateTo && dateTo < dateFrom) {
+                        document.getElementById('ticket-table-error').classList.remove('d-none');
+                        document.getElementById('ticket-table-error').textContent =
+                            'Created to must be on or after Created from.';
+                        return;
+                    }
+
+                    document.getElementById('ticket-table-error').classList.add('d-none');
+                    document.getElementById('ticket-table-error').textContent = '';
+                    table.ajax.reload();
+                };
+
+                onMounted(() => {
+                    const jQuery = window.jQuery;
+                    const dateInputs = document.querySelectorAll('.js-datepicker');
+
+                    if (!jQuery?.fn?.datepicker) {
+                        throw new Error('Bootstrap datepicker plugin is unavailable.');
+                    }
+                    datePicker = jQuery(dateInputs);
+                    datePicker.datepicker({
+                        format: 'yyyy-mm-dd',
+                        autoclose: true,
+                        todayHighlight: true
+                    });
+
+                    table = jQuery('#student-tickets-table').DataTable({
+                        processing: true,
+                        serverSide: true,
+                        scrollCollapse: true,
+                        scrollX: true,
+                        ajax: {
+                            url: @json(route('admin.tickets.index')),
+                            data: function (data) {
+                                data.status = jQuery('#ticket-status-filter').val();
+                                data.date_from = jQuery('#ticket-date-from').val();
+                                data.date_to = jQuery('#ticket-date-to').val();
+                            },
+                            error: function (xhr) {
+                                jQuery('#student-tickets-table_processing').hide();
+                                jQuery('#ticket-table-error').removeClass('d-none')
+                                    .text(xhr.status === 401 || xhr.status === 403
+                                        ? 'Session expired or access denied. Reload the page.'
+                                        : 'Unable to load tickets. Reload the page to try again.');
+                            },
+                            dataSrc: function (response) {
+                                jQuery('#ticket-table-error').addClass('d-none').text('');
+                                Object.entries(response.ticketSummary || {}).forEach(([key, value]) => {
+                                    const summary = document.querySelector(`[data-ticket-summary="${key}"]`);
+                                    if (summary) {
+                                        const formattedValue = Number(value).toLocaleString('en-US');
+                                        summary.textContent = key === 'resolve_rate'
+                                            ? `${formattedValue}%`
+                                            : formattedValue;
+                                    }
+                                });
+                                return response.data;
+                            }
+                        },
+                        columns: [
+                            { data: 'ticket', name: 'id', orderable: true, searchable: false, className: 'text-nowrap' },
+                            { data: 'student', orderable: false, searchable: false },
+                            { data: 'subject', name: 'subject', className: 'fw-semibold' },
+                            { data: 'category', name: 'category', searchable: false },
+                            { data: 'status', name: 'status', searchable: false },
+                            { data: 'assigned_to', orderable: false, searchable: false },
+                            { data: 'updated_at', name: 'updated_at', searchable: false },
+                            { data: 'actions', orderable: false, searchable: false, className: 'text-end text-nowrap' }
+                        ],
+                        pageLength: 10,
+                        lengthMenu: [10, 25, 50, 100],
+                        order: [[6, 'desc']],
+                        pagingType: 'simple_numbers',
+                        language: {
+                            emptyTable: 'No tickets found.',
+                            zeroRecords: 'No matching tickets.'
+                        }
+                    });
+
+                    ['ticket-status-filter', 'ticket-date-from', 'ticket-date-to'].forEach((id) => {
+                        const element = document.getElementById(id);
+                        element.addEventListener('change', reloadTickets);
+                        filterElements.push(element);
+                    });
+                });
+
+                onUnmounted(() => {
+                    filterElements.forEach((element) => {
+                        element.removeEventListener('change', reloadTickets);
+                    });
+
+                    if (table) {
+                        table.destroy();
+                    }
+
+                    if (datePicker?.data('datepicker')) {
+                        datePicker.datepicker('remove');
+                    }
                 });
             }
-
-            const table = $('#student-tickets-table').DataTable({
-                processing: true,
-                serverSide: true,
-                scrollCollapse: true,
-                scrollX: true,
-                ajax: {
-                    url: @json(route('admin.tickets.index')),
-                    data: function (data) {
-                        data.status = $('#ticket-status-filter').val();
-                        data.date_from = $('#ticket-date-from').val();
-                        data.date_to = $('#ticket-date-to').val();
-                    },
-                    error: function (xhr) {
-                        $('#student-tickets-table_processing').hide();
-                        $('#ticket-table-error').removeClass('d-none')
-                            .text(xhr.status === 401 || xhr.status === 403
-                                ? 'Session expired or access denied. Reload the page.'
-                                : 'Unable to load tickets. Reload the page to try again.');
-                    },
-                    dataSrc: function (response) {
-                        $('#ticket-table-error').addClass('d-none').text('');
-                        Object.entries(response.ticketSummary || {}).forEach(([key, value]) => {
-                            const summary = document.querySelector(`[data-ticket-summary="${key}"]`);
-                            if (summary) {
-                                const formattedValue = Number(value).toLocaleString('en-US');
-                                summary.textContent = key === 'resolve_rate' ? `${formattedValue}%` : formattedValue;
-                            }
-                        });
-                        return response.data;
-                    }
-                },
-                columns: [
-                    { data: 'ticket', name: 'id', orderable: true, searchable: false, className: 'text-nowrap' },
-                    { data: 'student', orderable: false, searchable: false },
-                    { data: 'subject', name: 'subject', className: 'fw-semibold' },
-                    { data: 'category', name: 'category', searchable: false },
-                    { data: 'status', name: 'status', searchable: false },
-                    { data: 'assigned_to', orderable: false, searchable: false },
-                    { data: 'updated_at', name: 'updated_at', searchable: false },
-                    { data: 'actions', orderable: false, searchable: false, className: 'text-end text-nowrap' }
-                ],
-                pageLength: 10,
-                lengthMenu: [10, 25, 50, 100],
-                order: [[6, 'desc']],
-                pagingType: 'simple_numbers',
-                language: {
-                    emptyTable: 'No tickets found.',
-                    zeroRecords: 'No matching tickets.'
-                }
-            });
-
-            function reloadTickets() {
-                const dateFrom = $('#ticket-date-from').val();
-                const dateTo = $('#ticket-date-to').val();
-
-                if (dateFrom && dateTo && dateTo < dateFrom) {
-                    $('#ticket-table-error').removeClass('d-none')
-                        .text('Created to must be on or after Created from.');
-                    return;
-                }
-
-                $('#ticket-table-error').addClass('d-none').text('');
-                table.ajax.reload();
-            }
-
-            $('#ticket-status-filter, #ticket-date-from, #ticket-date-to').on('change', reloadTickets);
-        });
+        }).mount('#ticket-admin-vue-app');
     </script>
 @endpush

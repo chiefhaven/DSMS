@@ -120,7 +120,7 @@ class BulkAttendancePermissionsTest extends TestCase
         $this->assertSame('', $rows[self::MIXED_GROUP]['actions']);
         $this->assertArrayNotHasKey('inaccessible_attendances_count', $rows[self::MIXED_GROUP]);
         $this->assertStringContainsString('Edit', $rows[self::OWN_GROUP]['actions']);
-        $this->assertStringContainsString('openDeleteBulkAttendance', $rows[self::OWN_GROUP]['actions']);
+        $this->assertStringContainsString('data-action="delete-bulk-attendance"', $rows[self::OWN_GROUP]['actions']);
         $this->getJson('/api/bulk-attendances?search[value]=Private')->assertOk()->assertJsonCount(0, 'data');
         $this->get('/bulk-attendances/'.self::MIXED_GROUP.'/edit')->assertNotFound();
         $this->get('/edit-bulk-attendance/'.self::OTHER_GROUP)->assertNotFound();

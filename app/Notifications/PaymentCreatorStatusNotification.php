@@ -3,10 +3,9 @@
 namespace App\Notifications;
 
 use App\Models\Payment;
-use Illuminate\Notifications\Notification;
 use InvalidArgumentException;
 
-class PaymentCreatorStatusNotification extends Notification
+class PaymentCreatorStatusNotification extends QueuedNotification
 {
     public const REVIEWED = 'reviewed';
     public const APPROVED = 'approved';

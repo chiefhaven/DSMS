@@ -16,11 +16,14 @@
         "vue-loader": "^17.0.1"
     },
     "dependencies": {
-        "alpinejs": "^3.14.1",
         "flag-icons": "github:lipis/flag-icon-css",
         "lodash": "^4.17.21",
         "vee-validate": "^4.13.2",
         "vue": "^3.4.33",
         "yup": "^1.4.0"
+    },
+    "allowScripts": {
+        "@parcel/watcher@2.6.0": true,
+        "puppeteer@25.16.0": true
     }
 }

@@ -7,14 +7,11 @@ use App\Models\ExpenseTypeOption;
 use App\Notifications\Channels\SmsChannel;
 use Carbon\Carbon;
 use Database\Seeders\expenseTypeOptions;
-use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 
-class StudentAddedToExamList extends Notification
+class StudentAddedToExamList extends QueuedNotification
 {
-    use Queueable;
 
     protected $student;
     protected $expense;
@@ -81,6 +78,28 @@ class StudentAddedToExamList extends Notification
             number_format($this->student->pivot->amount, 2),
             $this->expenseType,
         );
+    }
+
+    public function smsTemplateData(): array
+    {
+        $scheduledDate = $this->formattedDate
+            ? 'scheduled on '.$this->formattedDate
+            : '';
+
+        return [
+            'STUDENT_FIRST_NAME' => $this->student->fname ?? '',
+            'STUDENT_SIR_NAME' => $this->student->sname ?? '',
+            'DATE' => $this->formattedDate ?? '',
+            'SCHEDULED_ON' => $scheduledDate,
+            'SCHEDULED_FOR' => $this->formattedDate ? 'scheduled for '.$this->formattedDate : '',
+            'AMOUNT' => number_format((float) ($this->student->pivot->amount ?? 0), 2),
+            'EXPENSE_TYPE' => $this->expenseType,
+        ];
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return $this->smsTemplateData();
     }
 
     /**

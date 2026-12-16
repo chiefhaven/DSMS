@@ -23,7 +23,7 @@
     <div class="col-md-5 block-rounded block-bordered">
         <div class="block block-rounded block-themed block-transparent mb-0" style="background-color:#ffffff">
             <div class="block-content">
-                <form class="mb-5" action="{{ url('/add-bulkAttendance') }}" method="post" enctype="multipart/form-data" onsubmit="return true;">
+                <form class="mb-5" action="{{ url('/add-bulkAttendance') }}" method="post" enctype="multipart/form-data">
                     @csrf
                     <div class="col-12 form-floating mb-4">
                         <input type="text" class="form-control" id="bulkAttendance_description" name="bulkAttendance_description" v-model="state.bulkAttendanceDescription" placeholder="Enter bulkAttendance Description">
@@ -43,8 +43,7 @@
                             id="student"
                             name="student"
                             v-model="state.studentName"
-                            @input="studentSearch()"
-                            @blur="onStudentChange($event)"
+                            @input="handleStudentInput($event)"
                             placeholder="Select student"
                             required>
                         <label for="student" class="text-capitalize">Select student</label>
@@ -157,7 +156,9 @@
             })
 
             var hasError = ref(false)
-            const studentLessons = ref(false)
+            const studentLessons = ref([])
+            let selectedStudentLabel = '';
+            let $studentInput = null;
 
             const addStudentToGroup = async () => {
                 hasError.value = false;
@@ -289,11 +290,6 @@
                 }
             }
 
-            const onStudentChange = async(event) => {
-                state.value.studentName = event.target.value;
-
-            }
-
             const getStudentLessons = async () => {
                 NProgress.start();
                 state.value.isLoadingLessons = true;
@@ -357,19 +353,28 @@
             });
 
 
-            let selectedStudentLabel = '';
-
-            function studentSearch() {
-                const currentInput = ($('#student').val() || '').trim();
+            const handleStudentInput = (event) => {
+                const currentInput = event.target.value.trim();
                 if (state.value.studentId && currentInput !== selectedStudentLabel) {
                     state.value.studentId = '';
                 }
                 if (selectedStudentLabel && currentInput !== selectedStudentLabel) {
                     selectedStudentLabel = '';
                 }
-                var path = "{{ route('expense-student-search') }}";
+            };
 
-                $('#student').typeahead({
+            const initStudentAutocomplete = () => {
+                const studentInput = document.querySelector('#editBulkAttendance #student');
+                if (!studentInput) {
+                    return;
+                }
+                if (!window.jQuery?.fn?.typeahead) {
+                    throw new Error('Bootstrap typeahead plugin is unavailable.');
+                }
+
+                const path = "{{ route('expense-student-search') }}";
+                $studentInput = window.jQuery(studentInput);
+                $studentInput.typeahead({
                     minLength: 2,
                     autoSelect: true,
                     highlight: true,
@@ -429,8 +434,13 @@
                 });
             }
 
-            onMounted(() => {
+            onMounted(initStudentAutocomplete);
 
+            onUnmounted(() => {
+                if ($studentInput) {
+                    $studentInput.typeahead('destroy');
+                    $studentInput = null;
+                }
             });
 
             const showAlert = (
@@ -471,8 +481,7 @@
                 addStudentToGroup,
                 removeStudentFromGroup,
                 saveBulkAttendances,
-                studentSearch,
-                onStudentChange,
+                handleStudentInput,
                 state,
                 hasError,
                 studentLessons,

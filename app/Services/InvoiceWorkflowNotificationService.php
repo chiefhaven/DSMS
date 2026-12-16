@@ -33,9 +33,9 @@ class InvoiceWorkflowNotificationService
         $notification = new InvoiceWorkflowNotification($invoice, $stage);
         foreach ($recipients as $recipient) {
             try {
-                $recipient->notifyNow($notification, ['database']);
+                $recipient->notify($notification);
             } catch (Throwable $exception) {
-                Log::warning('Invoice workflow notification could not be delivered.', [
+                Log::warning('Invoice workflow notification could not be queued.', [
                     'invoice_id' => $invoice->getKey(),
                     'recipient_id' => $recipient->getKey(),
                     'stage' => $stage,

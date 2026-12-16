@@ -122,6 +122,14 @@ Route::post('/studentExpensePayment/{student}/{expense}', [ExpensePaymentControl
     ->name('makeExpensePayment')
     ->middleware('auth:sanctum');
 
+Route::post('/studentExpensePayment/{student}/{expense}/request-code', [ExpensePaymentController::class, 'requestConfirmationCode'])
+    ->name('requestExpensePaymentConfirmationCode')
+    ->middleware(['auth:sanctum', 'throttle:3,10']);
+
+Route::post('/studentExpensePayment/{student}/{expense}/verify-code', [ExpensePaymentController::class, 'verifyConfirmationCode'])
+    ->name('verifyExpensePaymentConfirmationCode')
+    ->middleware(['auth:sanctum', 'throttle:10,10']);
+
 Route::get('/getPaymentMethods', [PaymentMethodController::class, 'fetchPaymentMethods'])
     ->name('paymentMethods')
     ->middleware(['auth:sanctum', 'permission:record fee payments']);
@@ -138,9 +146,11 @@ Route::middleware([
     'permission:view expense types|record expense payments|view expenses|create expenses|edit expenses|review expenses',
 ])->group(function () {
     Route::get('/getExpenceTypeOption/{id}', [havenUtils::class, 'getExpenceTypeOption'])->name('getExpenceTypeOption');
-
-    Route::get('/getExpenseTypeOptions', [havenUtils::class, 'getExpenseTypeOptions'])->name('getExpenseTypeOptions');
 });
+
+Route::get('/getExpenseTypeOptions', [havenUtils::class, 'getExpenseTypeOptions'])
+    ->middleware('auth:sanctum')
+    ->name('getExpenseTypeOptions');
 
 Route::get('/student-lesson-attendances-count', [havenUtils::class, 'StudentLessonAttendancesCount'])->middleware('auth:sanctum')->name('StudentLessonAttendancesCount');
 

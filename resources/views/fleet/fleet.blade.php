@@ -144,93 +144,121 @@
 <!-- SweetAlert2 Delete Confirm -->
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<div id="fleet-table-vue-app" class="d-none"></div>
 <script>
-  $(function () {
-    $('#fleet-table').DataTable({
-      serverSide: true,
-      processing: true,
-      ajax: {
-        url: @json(route('fleet.index')),
-        dataSrc: function (response) {
-          if (response.error) {
-            $('#fleet-table-error').removeClass('d-none').text('Unable to load fleet. Reload the page to try again.');
+  Vue.createApp({
+    setup() {
+      const { onMounted, onUnmounted } = Vue;
+      let table = null;
+      let tableElement = null;
+
+      const handleDelete = function () {
+        const carName = this.getAttribute('data-car');
+        const url = this.getAttribute('data-url');
+
+        Swal.fire({
+          title: `Delete ${carName}?`,
+          text: "This vehicle will be permanently removed. Any assigned students will need reassignment.",
+          icon: "warning",
+          showCancelButton: true,
+          confirmButtonText: "Yes, delete it!",
+          cancelButtonText: "Cancel",
+          confirmButtonColor: "#dc3545",
+          cancelButtonColor: "#6c757d",
+        }).then(result => {
+          if (result.isConfirmed) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = url;
+
+            const csrf = document.createElement('input');
+            csrf.type = 'hidden';
+            csrf.name = '_token';
+            csrf.value = '{{ csrf_token() }}';
+            form.appendChild(csrf);
+
+            const method = document.createElement('input');
+            method.type = 'hidden';
+            method.name = '_method';
+            method.value = 'DELETE';
+            form.appendChild(method);
+
+            document.body.appendChild(form);
+            form.submit();
           }
-          return response.data;
-        },
-        beforeSend: function () {
-          $('#fleet-table-error').addClass('d-none').text('');
-        },
-        error: function (xhr) {
-          $('#fleet-table_processing').hide();
-          $('#fleet-table-error').removeClass('d-none').text(
-            xhr.status === 401 || xhr.status === 403
-              ? 'Session expired or access denied. Reload the page.'
-              : 'Unable to load fleet. Reload the page to try again.'
-          );
+        });
+      };
+
+      onMounted(() => {
+        const jQuery = window.jQuery;
+        if (!jQuery?.fn.DataTable) {
+          throw new Error('DataTables plugin is unavailable.');
         }
-      },
-      columns: [
-        { data: 'actions', name: 'actions', className: 'text-center', orderable: false, searchable: false },
-        { data: 'vehicle', name: 'car_brand_model' },
-        { data: 'car_registration_number', name: 'car_registration_number', className: 'text-nowrap' },
-        { data: 'instructor_name', name: 'instructor_name' },
-        { data: 'active_students_count', name: 'active_students_count', searchable: false },
-        @foreach ($operationalFields as $field => $label)
-          { data: @json($field), name: @json($field), className: 'text-nowrap' },
-        @endforeach
-        { data: 'licence_class', name: 'licenceClass.class', className: 'text-nowrap' }
-      ],
-      pageLength: 10,
-      lengthMenu: [10, 25, 50, 100],
-      scrollX: true,
-      scrollCollapse: true,
-      pagingType: 'simple_numbers',
-      order: [[1, 'asc']],
-      columnDefs: [{ targets: 0, orderable: false, searchable: false }],
-      language: {
-        emptyTable: 'No vehicles yet',
-        zeroRecords: 'No matching vehicles'
-      }
-    });
 
-    $('#fleet-table').on('click', '.delete-confirm', function () {
-      const carName = this.getAttribute('data-car');
-      const url = this.getAttribute('data-url');
+        tableElement = document.getElementById('fleet-table');
+        table = jQuery(tableElement);
+        table.DataTable({
+          serverSide: true,
+          processing: true,
+          ajax: {
+            url: @json(route('fleet.index')),
+            dataSrc: function (response) {
+              if (response.error) {
+                jQuery('#fleet-table-error').removeClass('d-none').text('Unable to load fleet. Reload the page to try again.');
+              }
+              return response.data;
+            },
+            beforeSend: function () {
+              jQuery('#fleet-table-error').addClass('d-none').text('');
+            },
+            error: function (xhr) {
+              jQuery('#fleet-table_processing').hide();
+              jQuery('#fleet-table-error').removeClass('d-none').text(
+                xhr.status === 401 || xhr.status === 403
+                  ? 'Session expired or access denied. Reload the page.'
+                  : 'Unable to load fleet. Reload the page to try again.'
+              );
+            }
+          },
+          columns: [
+            { data: 'actions', name: 'actions', className: 'text-center', orderable: false, searchable: false },
+            { data: 'vehicle', name: 'car_brand_model' },
+            { data: 'car_registration_number', name: 'car_registration_number', className: 'text-nowrap' },
+            { data: 'instructor_name', name: 'instructor_name' },
+            { data: 'active_students_count', name: 'active_students_count', searchable: false },
+            @foreach ($operationalFields as $field => $label)
+              { data: @json($field), name: @json($field), className: 'text-nowrap' },
+            @endforeach
+            { data: 'licence_class', name: 'licenceClass.class', className: 'text-nowrap' }
+          ],
+          pageLength: 10,
+          lengthMenu: [10, 25, 50, 100],
+          scrollX: true,
+          scrollCollapse: true,
+          pagingType: 'simple_numbers',
+          order: [[1, 'asc']],
+          columnDefs: [{ targets: 0, orderable: false, searchable: false }],
+          language: {
+            emptyTable: 'No vehicles yet',
+            zeroRecords: 'No matching vehicles'
+          }
+        });
 
-      Swal.fire({
-        title: `Delete ${carName}?`,
-        text: "This vehicle will be permanently removed. Any assigned students will need reassignment.",
-        icon: "warning",
-        showCancelButton: true,
-        confirmButtonText: "Yes, delete it!",
-        cancelButtonText: "Cancel",
-        confirmButtonColor: "#dc3545",
-        cancelButtonColor: "#6c757d",
-      }).then(result => {
-        if (result.isConfirmed) {
-          // Create a temporary form to send DELETE request
-          const form = document.createElement('form');
-          form.method = 'POST';
-          form.action = url;
+        table.on('click', '.delete-confirm', handleDelete);
+      });
 
-          const csrf = document.createElement('input');
-          csrf.type = 'hidden';
-          csrf.name = '_token';
-          csrf.value = '{{ csrf_token() }}';
-          form.appendChild(csrf);
-
-          const method = document.createElement('input');
-          method.type = 'hidden';
-          method.name = '_method';
-          method.value = 'DELETE';
-          form.appendChild(method);
-
-          document.body.appendChild(form);
-          form.submit();
+      onUnmounted(() => {
+        if (table) {
+          table.off('click', '.delete-confirm', handleDelete);
+          if (window.jQuery?.fn.DataTable.isDataTable(tableElement)) {
+            table.DataTable().destroy();
+          }
         }
       });
-    });
-  });
+
+      return () => null;
+    },
+  }).mount('#fleet-table-vue-app');
 </script>
 @endpush
 @endsection

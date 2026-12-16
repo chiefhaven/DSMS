@@ -50,7 +50,7 @@
 
                 <!-- DataTable -->
                 <div v-show="!loadingData" class="table-responsive">
-                <table id="expensePaymentsTable" class="table table-bordered table-striped table-vcenter">
+                <table id="expensePaymentsTable" ref="tableElement" class="table table-bordered table-striped table-vcenter">
                     <thead class="thead-dark">
                     <tr>
                         <th class="text-center" style="min-width: 7em;">Actions</th>
@@ -78,6 +78,7 @@
             const period = ref(" ");
             const startDate = ref('');
             const endDate = ref('');
+            const tableElement = ref(null);
 
             const reloadTable = (val) => {
               status.value = val;
@@ -141,38 +142,6 @@
                   { data: 'paid_by', className: 'text-center' },
                   { data: 'date_paid', className: 'text-center' },
                 ],
-                drawCallback: function () {
-                  $('.delete-confirm').on('click', function (e) {
-                    e.preventDefault();
-                    const form = $(this).closest('form');
-                    Swal.fire({
-                        title: 'Delete payment',
-                        text: 'Do you want to delete this payment?',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonText: 'Delete!',
-                        cancelButtonText: 'Cancel',
-                        customClass: {
-                          confirmButton: 'btn btn-danger rounded-pill px-4 me-2',
-                          cancelButton: 'btn btn-outline-secondary rounded-pill px-4'
-                        },
-                        buttonsStyling: false
-                      }).then((result) => {
-                        if (result.isConfirmed) {
-                            axios.post('/api/delete-payment/' + paymentId)
-                            .then(() => {
-                              showSuccess('Payment reversed successfully.');
-                              $('#expensePaymentsTable').DataTable().ajax.reload();
-                            })
-                            .catch((error) => {
-                              showError('Failed to delete payment.');
-                              console.error(error);
-                            });
-                            $('#expensePaymentsTable').DataTable().ajax.reload();
-                        }
-                      });
-                  });
-                },
               });
             };
 
@@ -265,16 +234,39 @@
               });
             };
 
+            const handleActionClick = (event) => {
+              const trigger = event.target instanceof Element
+                ? event.target.closest('[data-action="delete-payment"]')
+                : null;
+              if (!trigger || !tableElement.value?.contains(trigger)) return;
+
+              event.preventDefault();
+              if (trigger.dataset.action === 'delete-payment') {
+                deletePayment(trigger.dataset.paymentId);
+              }
+            };
+
             onMounted(() => {
+              if (!tableElement.value) {
+                throw new Error('Expense payments table was not found.');
+              }
+              tableElement.value.addEventListener('click', handleActionClick);
               nextTick(() => {
                 getExpensePayments();
-                window.deletePayment = deletePayment;
               });
+            });
+
+            onUnmounted(() => {
+              tableElement.value?.removeEventListener('click', handleActionClick);
+              if ($.fn.DataTable.isDataTable('#expensePaymentsTable')) {
+                $('#expensePaymentsTable').DataTable().destroy();
+              }
             });
 
             return {
                 reloadTable,
                 loadingData,
+                tableElement,
                 deletePayment,
                 handlePeriodChange,
                 downloadSummary,

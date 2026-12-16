@@ -407,6 +407,7 @@
     <script>
         createApp({
             setup() {
+                const payrollRoot = document.getElementById('payroll');
                 @can('view payroll')
                 const monthFilter = ref(@json($defaultPayrollMonth ?? ''));
                 const monthFrom = ref('');
@@ -894,7 +895,7 @@
                     return result.isConfirmed ? result.value : null;
                 };
 
-                window.payPayrollGroup = async (element) => {
+                const payPayrollGroup = async (element) => {
                     const group = JSON.parse(element.dataset.group);
                     const paymentDate = await requestPaymentDate(`Pay "${group.name}"?`);
                     if (!paymentDate) return;
@@ -938,7 +939,7 @@
                     }
                 };
 
-                window.editPayrollGroup = async (element) => {
+                const editPayrollGroup = async (element) => {
                     const group = JSON.parse(element.dataset.group);
                     await loadGroupIntoAddModal(group, 'edit');
                 };
@@ -959,12 +960,12 @@
                     }
                 };
 
-                window.viewPayrollGroup = async (element) => {
+                const viewPayrollGroup = async (element) => {
                     const group = JSON.parse(element.dataset.group);
                     await loadPayrollGroupDetails(group, false);
                 };
 
-                window.reviewPayrollGroup = async (element) => {
+                const reviewPayrollGroup = async (element) => {
                     const group = JSON.parse(element.dataset.group);
                     await loadGroupIntoAddModal(group, 'review');
                 };
@@ -982,7 +983,7 @@
                     reloadTable();
                 };
 
-                window.deletePayrollGroup = (element) => {
+                const deletePayrollGroup = (element) => {
                     const group = JSON.parse(element.dataset.group);
                     Swal.fire({
                         title: 'Delete payroll group?',
@@ -1006,7 +1007,7 @@
                 };
 
 
-                window.payPayroll = async (element) => {
+                const payPayroll = async (element) => {
                     const payroll = JSON.parse(element.dataset.payroll);
                     const paymentDate = await requestPaymentDate(`Pay ${payroll.employee}?`);
                     if (!paymentDate) return;
@@ -1025,6 +1026,57 @@
                             title: 'Unable to pay payroll',
                             text: error.response?.data?.message || 'Please try again.'
                         });
+                    }
+                };
+
+                const emailPayslip = async (element) => {
+                    const payslip = JSON.parse(element.dataset.payslip);
+                    NProgress.start();
+                    try {
+                        const { data } = await axios.post(
+                            @json(url('hrm/payroll')) + '/' + payslip.id + '/email-payslip'
+                        );
+                        toast(data.message || `Payslip emailed to ${payslip.employee}.`);
+                    } catch (error) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Unable to email payslip',
+                            text: error.response?.data?.message || 'Please try again.'
+                        });
+                    } finally {
+                        NProgress.done();
+                    }
+                };
+
+                const handlePayrollAction = (event) => {
+                    const trigger = event.target instanceof Element
+                        ? event.target.closest('[data-payroll-action]')
+                        : null;
+                    if (!trigger || !payrollRoot?.contains(trigger)) return;
+
+                    event.preventDefault();
+                    switch (trigger.dataset.payrollAction) {
+                        case 'email-payslip':
+                            emailPayslip(trigger);
+                            break;
+                        case 'pay-payroll':
+                            payPayroll(trigger);
+                            break;
+                        case 'view-group':
+                            viewPayrollGroup(trigger);
+                            break;
+                        case 'edit-group':
+                            editPayrollGroup(trigger);
+                            break;
+                        case 'review-group':
+                            reviewPayrollGroup(trigger);
+                            break;
+                        case 'pay-group':
+                            payPayrollGroup(trigger);
+                            break;
+                        case 'delete-group':
+                            deletePayrollGroup(trigger);
+                            break;
                     }
                 };
 
@@ -1058,6 +1110,10 @@
                 @endcan
 
                 onMounted(() => {
+                    if (!payrollRoot) {
+                        throw new Error('Payroll page root was not found.');
+                    }
+                    payrollRoot.addEventListener('click', handlePayrollAction);
                     axios.defaults.headers.common['X-CSRF-TOKEN'] = $('meta[name="csrf-token"]').attr('content');
                     @can('view payroll')
                     initMonthFilterPickers();
@@ -1147,6 +1203,10 @@
                         });
                     }
                     @endcan
+                });
+
+                Vue.onUnmounted(() => {
+                    payrollRoot?.removeEventListener('click', handlePayrollAction);
                 });
 
                 return {

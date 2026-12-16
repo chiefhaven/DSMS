@@ -80,13 +80,22 @@
         const payments = createApp({
           setup() {
             const loadingData = ref(true);
+            const paymentsTableElement = document.getElementById('paymentsTable');
 
             onMounted(() => {
+              if (!paymentsTableElement) {
+                throw new Error('Payments table was not found.');
+              }
+              paymentsTableElement.addEventListener('click', handleDeleteClick);
               nextTick(() => {
                 setTimeout(() => {
                   getPayments();
                 }, 100);
               });
+            });
+
+            onUnmounted(() => {
+              paymentsTableElement?.removeEventListener('click', handleDeleteClick);
             });
 
             const reloadTable = () => {
@@ -184,27 +193,35 @@
                         width: '15%'
                     },
                 ],
-                drawCallback: function () {
-                  $('.delete-confirm').on('click', function (e) {
-                    e.preventDefault();
-                    var form = $(this).closest('form');
-                    Swal.fire({
-                      title: 'Delete payment',
-                      text: 'Do you want to delete this payment?',
-                      icon: 'warning',
-                      showCancelButton: true,
-                      confirmButtonColor: '#d33',
-                      cancelButtonColor: '#3085d6',
-                      confirmButtonText: 'Delete!',
-                      cancelButtonText: 'Cancel',
-                    }).then((result) => {
-                      if (result.isConfirmed) {
-                        form.submit();
-                        $('#paymentsTable').DataTable().ajax.reload();
-                      }
-                    });
-                  });
-                },
+              });
+            };
+
+            const handleDeleteClick = (event) => {
+              const trigger = event.target instanceof Element
+                ? event.target.closest('.delete-confirm')
+                : null;
+              if (!trigger || !paymentsTableElement?.contains(trigger)) return;
+
+              event.preventDefault();
+              const form = trigger.closest('form');
+              if (!form) {
+                throw new Error('Payment delete form was not found.');
+              }
+
+              Swal.fire({
+                title: 'Delete payment',
+                text: 'Do you want to delete this payment?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: 'Delete!',
+                cancelButtonText: 'Cancel',
+              }).then((result) => {
+                if (result.isConfirmed) {
+                  form.submit();
+                  $('#paymentsTable').DataTable().ajax.reload();
+                }
               });
             };
 

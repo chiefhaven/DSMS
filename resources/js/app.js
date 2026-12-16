@@ -1,8 +1,31 @@
-require('./bootstrap');
+import './bootstrap';
 import './libs/trix';
 
-import Alpine from 'alpinejs';
+import { createApp } from 'vue/dist/vue.esm-bundler.js';
 
-window.Alpine = Alpine;
+const navigation = document.querySelector('#navigation-vue-app');
 
-Alpine.start();
+if (navigation) {
+    createApp({
+        data() {
+            return {
+                open: false,
+                dropdownOpen: false,
+            };
+        },
+        mounted() {
+            this.handleOutsideClick = (event) => {
+                const dropdown = this.$refs.dropdownRoot;
+
+                if (dropdown && !dropdown.contains(event.target)) {
+                    this.dropdownOpen = false;
+                }
+            };
+
+            document.addEventListener('click', this.handleOutsideClick);
+        },
+        beforeUnmount() {
+            document.removeEventListener('click', this.handleOutsideClick);
+        },
+    }).mount(navigation);
+}

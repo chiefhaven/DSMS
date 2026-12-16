@@ -357,67 +357,6 @@
                 </div>
             </div>
 
-            {{-- System Activities --}}
-            <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
-                <div class="card-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
-                    <h6 class="card-title mb-0 fw-bold text-info">
-                        <i class="fa fa-history me-2"></i>
-                        System Activities
-                    </h6>
-                </div>
-
-                <div class="card-body p-0">
-                    <div class="table-responsive p-3">
-                        <table id="activitiesTable"
-                            class="table table-hover table-vcenter align-middle mb-0 fs-sm">
-                            <thead class="bg-light">
-                                <tr class="text-uppercase fs-xs text-muted tracking-wide">
-                                    <th style="width: 55%;">Activity</th>
-                                    <th style="min-width: 100px;">Performed By</th>
-                                    <th class="text-end" style="min-width: 200px;">Date &amp; Time</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($activities as $activity)
-                                    <tr>
-                                        <td>
-                                            {{ $activity->description }}
-                                        </td>
-                                        <td>
-                                            @php
-                                                $causer = $activity->causer;
-                                                $firstName = $causer?->administrator?->fname
-                                                    ?? $causer?->instructor?->fname
-                                                    ?? null;
-                                                $surname = $causer?->administrator?->sname
-                                                    ?? $causer?->instructor?->sname
-                                                    ?? null;
-                                            @endphp
-                                            <span class="fw-medium">
-                                                {{ trim(($firstName ?? '') . ' ' . ($surname ?? '')) ?: 'System' }}
-                                            </span>
-                                        </td>
-                                        <td class="text-end text-muted"
-                                            data-order="{{ $activity->created_at?->timestamp ?? 0 }}"
-                                            data-bs-toggle="tooltip"
-                                            title="{{ $activity->created_at?->diffForHumans() }}">
-                                            {{ $activity->created_at?->format('j M, Y - H:i:s') ?? '—' }}
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="3" class="text-center text-muted py-5">
-                                            <i class="fa fa-history fa-2x mb-3 d-block opacity-25"></i>
-                                            No activities found.
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
         </div>
     </div>
 
@@ -520,7 +459,7 @@
 ============================================================ --}}
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+{
     const {
         createApp,
         ref,
@@ -537,11 +476,13 @@ document.addEventListener('DOMContentLoaded', function () {
         autoWidth: false
     };
 
-    ['#dashboardStudentsTable', '#dashboardInstructorsTable'].forEach(selector => {
-        if ($.fn.DataTable && $(selector).length) {
-            $(selector).DataTable(tableOptions);
-        }
-    });
+    const initializeDashboardTables = () => {
+        ['#dashboardStudentsTable', '#dashboardInstructorsTable'].forEach(selector => {
+            if ($.fn.DataTable && $(selector).length) {
+                $(selector).DataTable(tableOptions);
+            }
+        });
+    };
 
     const invoiceTableSelector = '#dashboardInvoicesTable';
     const destroyInvoicesTable = () => {
@@ -916,6 +857,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
             onMounted(() => {
                 filterDashboard();
+                initializeDashboardTables();
+
+                if (window.bootstrap?.Tooltip) {
+                    document.querySelectorAll('[data-bs-toggle="tooltip"]')
+                        .forEach(element => {
+                            bootstrap.Tooltip.getOrCreateInstance(element);
+                        });
+                }
             });
 
             return {
@@ -935,60 +884,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }).mount('#dashboardSummary');
 
-
-    /*
-    |--------------------------------------------------------------------------
-    | System Activities DataTable
-    |--------------------------------------------------------------------------
-    */
-
-    if ($.fn.DataTable && $('#activitiesTable').length) {
-        $('#activitiesTable').DataTable({
-            order: [[2, 'desc']],
-            scrollCollapse: true,
-            scrollX: true,
-
-            columnDefs: [
-                {
-                    targets: 2,
-                    type: 'num',
-                    render: function (data, type, row, meta) {
-                        if (type === 'sort' || type === 'type') {
-                            const cell = meta.settings.aoData[meta.row]
-                                .anCells[meta.col];
-
-                            return Number(
-                                $(cell).attr('data-order') || 0
-                            );
-                        }
-
-                        return data;
-                    }
-                },
-                {
-                    targets: 0,
-                    orderable: false
-                }
-            ],
-
-            pageLength: 10,
-            autoWidth: false
-        });
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Bootstrap Tooltips
-    |--------------------------------------------------------------------------
-    */
-
-    if (window.bootstrap?.Tooltip) {
-        document.querySelectorAll('[data-bs-toggle="tooltip"]')
-            .forEach(element => {
-                bootstrap.Tooltip.getOrCreateInstance(element);
-            });
-    }
-});
+}
 </script>
 
 
@@ -1032,14 +928,17 @@ document.addEventListener('DOMContentLoaded', function () {
      ATTENDANCE CHART
 ============================================================ --}}
 
+<div id="super-admin-attendance-chart-vue-app" hidden></div>
 <script>
-$(function () {
-    let attendanceChart = null;
-    let coursesChart = null;
+Vue.createApp({
+    setup() {
+        const { onMounted, onUnmounted } = Vue;
+        const summaryDataUrl = @json(url('/summaryData'));
+        let attendanceChart = null;
 
-    function loadAttendanceData() {
-        $.getJSON("{{ url('/summaryData') }}")
-            .done(function (data) {
+        const loadAttendanceData = async () => {
+            try {
+                const { data } = await axios.get(summaryDataUrl);
                 if (
                     !data
                     || !Array.isArray(data.attendances)
@@ -1073,39 +972,28 @@ $(function () {
                 const attendanceValues = labels.map(
                     date => attendanceMap[date] || 0
                 );
-
                 const scheduleValues = labels.map(
                     date => scheduleMap[date] || 0
                 );
 
-                renderAttendanceChart(
-                    labels,
-                    attendanceValues,
-                    scheduleValues
-                );
-            })
-            .fail(function (xhr, status, error) {
+                renderAttendanceChart(labels, attendanceValues, scheduleValues);
+            } catch (error) {
                 console.error(
                     'Unable to load attendance statistics:',
-                    error
+                    error.response?.data?.message || error.message
                 );
-            });
-    }
+            }
+        };
 
-    function renderAttendanceChart(labels, attendanceValues, scheduleValues) {
-        const canvas = document.getElementById('attendancesChart');
+        const renderAttendanceChart = (labels, attendanceValues, scheduleValues) => {
+            const canvas = document.getElementById('attendancesChart');
 
-        if (!canvas || typeof Chart === 'undefined') {
-            return;
-        }
+            if (!canvas || typeof Chart === 'undefined') {
+                return;
+            }
 
-        if (attendanceChart) {
-            attendanceChart.destroy();
-        }
-
-        const hasTimeAdapter = typeof moment !== 'undefined';
-
-        attendanceChart = new Chart(canvas.getContext('2d'), {
+            attendanceChart?.destroy();
+            attendanceChart = new Chart(canvas.getContext('2d'), {
             type: 'line',
 
             data: {
@@ -1173,9 +1061,13 @@ $(function () {
                     }
                 }
             }
-        });
-    }
+            });
+        };
 
-    loadAttendanceData();
-});
+        onMounted(loadAttendanceData);
+        onUnmounted(() => attendanceChart?.destroy());
+
+        return () => null;
+    }
+}).mount('#super-admin-attendance-chart-vue-app');
 </script>

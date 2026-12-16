@@ -31,10 +31,10 @@
             </ul>
         </div>
     @endif
-    <div class="block block-rounded block-bordered">
+    <div class="block block-rounded block-bordered" id="edit-attendance" v-cloak>
           <div class="block-content">
           <div class="row">
-          <form class="mb-5" action="{{ route('attendances.update', $attendance->id) }}" method="post" onsubmit="return true;">
+          <form class="mb-5" action="{{ route('attendances.update', $attendance->id) }}" method="post">
             @csrf
             @method('PUT')
             <input type="text" name="attendance_id" id="attendance_id" value="{{$attendance->id}}" hidden>
@@ -62,35 +62,68 @@
     </div>
   <!-- END Hero -->
 
-  <script type="text/javascript">
-      var path = "{{ route('attendance-student-search') }}";
-      var selectedStudentLabel = '';
-      var $studentInput = $('#student');
-      $studentInput.on('input.studentAutocomplete', function () {
-          if (this.value.trim() !== selectedStudentLabel) {
+  <script>
+    const editAttendance = Vue.createApp({
+      setup() {
+        const path = @json(route('attendance-student-search'));
+        let selectedStudentLabel = '';
+        let studentInput = null;
+        let $studentInput = null;
+
+        const initStudentAutocomplete = () => {
+          studentInput = document.querySelector('#edit-attendance #student');
+          if (!studentInput) {
+            throw new Error('Attendance student input was not found.');
+          }
+          if (!window.jQuery?.fn?.typeahead) {
+            throw new Error('Bootstrap typeahead plugin is unavailable.');
+          }
+
+          $studentInput = window.jQuery(studentInput);
+          $studentInput.on('input.studentAutocomplete', function () {
+            if (this.value.trim() !== selectedStudentLabel) {
               selectedStudentLabel = '';
-          }
-      });
-      $studentInput.typeahead({
-          minLength: 2,
-          autoSelect: true,
-          highlight: true,
-          source:  function (query, process) {
-          if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
-              return process([]);
-          }
-          return $.get(path, { search: query })
-              .done(data => process(data.map(student => student.text)))
-              .fail(() => {
+            }
+          });
+          $studentInput.typeahead({
+            minLength: 2,
+            autoSelect: true,
+            highlight: true,
+            source(query, process) {
+              if (selectedStudentLabel && query.trim() === selectedStudentLabel) {
+                return process([]);
+              }
+
+              axios.get(path, { params: { search: query } })
+                .then(response => process(response.data.map(student => student.text)))
+                .catch(() => {
                   Swal.fire('Error', 'Unable to search students. Please try again.', 'error');
                   process([]);
-              });
-          },
-          updater: function (studentName) {
+                });
+            },
+            updater(studentName) {
               selectedStudentLabel = studentName;
               return studentName;
+            }
+          });
+        };
+
+        Vue.onMounted(initStudentAutocomplete);
+
+        Vue.onUnmounted(() => {
+          if (!$studentInput) {
+            return;
           }
-      });
+
+          $studentInput.off('.studentAutocomplete');
+          $studentInput.typeahead('destroy');
+          $studentInput = null;
+          studentInput = null;
+        });
+      }
+    });
+
+    editAttendance.mount('#edit-attendance');
   </script>
 
 @endsection

@@ -37,6 +37,6 @@ class StudentPdfTest extends TestCase
     {
         $html = view('pdf_templates.partials.qrcode', ['qrCode' => 'qr-image'])->render();
 
-        $this->assertStringNotContainsString('Student Number:', $html);
+        $this->assertStringNotContainsString('', $html);
     }
 }

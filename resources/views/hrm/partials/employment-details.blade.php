@@ -67,21 +67,49 @@
 </div>
 
 @once
+    <div id="employment-details-vue-app" class="d-none"></div>
     @push('scripts')
         <script>
-            $(function () {
-                if ($.fn.datepicker) {
-                    $('.js-datepicker').each(function () {
-                        if (!$(this).data('datepicker')) {
-                            $(this).datepicker({
-                                format: 'yyyy-mm-dd',
-                                autoclose: true,
-                                todayHighlight: true
-                            });
+            Vue.createApp({
+                setup() {
+                    const { onMounted, onUnmounted } = Vue;
+                    let dateInputs = [];
+
+                    onMounted(() => {
+                        const jQuery = window.jQuery;
+                        dateInputs = Array.from(document.querySelectorAll('.js-datepicker'));
+                        if (dateInputs.length && !jQuery?.fn?.datepicker) {
+                            throw new Error('Bootstrap datepicker plugin is unavailable.');
                         }
+
+                        dateInputs.forEach((input) => {
+                            const element = jQuery(input);
+                            if (!element.data('datepicker')) {
+                                element.datepicker({
+                                    format: 'yyyy-mm-dd',
+                                    autoclose: true,
+                                    todayHighlight: true
+                                });
+                            }
+                        });
                     });
-                }
-            });
+
+                    onUnmounted(() => {
+                        const jQuery = window.jQuery;
+                        if (dateInputs.length && !jQuery?.fn?.datepicker) {
+                            throw new Error('Bootstrap datepicker plugin is unavailable.');
+                        }
+                        dateInputs.forEach((input) => {
+                            const element = jQuery(input);
+                            if (element.data('datepicker')) {
+                                element.datepicker('remove');
+                            }
+                        });
+                    });
+
+                    return () => null;
+                },
+            }).mount('#employment-details-vue-app');
         </script>
     @endpush
 @endonce

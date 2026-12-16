@@ -337,7 +337,20 @@ class havenUtils extends Controller
         return $expenseTypeOption->name;
     }
 
-    static function getExpenseTypeOptions(){
+    static function getExpenseTypeOptions(Request $request){
+        $user = $request->user();
+        abort_unless(
+            $user->canAny([
+                'view expense types',
+                'record expense payments',
+                'view expenses',
+                'create expenses',
+                'edit expenses',
+                'review expenses',
+            ]) || ($user->student_id && Student::whereKey($user->student_id)->exists()),
+            403
+        );
+
         $expenseTypeOptions = ExpenseTypeOption::get();
 
         if (!$expenseTypeOptions) {

@@ -4,9 +4,8 @@ namespace App\Notifications;
 
 use App\Models\LeaveRequest;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class LeaveRequestReviewedNotification extends Notification
+class LeaveRequestReviewedNotification extends QueuedNotification
 {
     public function __construct(private LeaveRequest $leaveRequest)
     {

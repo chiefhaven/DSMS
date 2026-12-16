@@ -4,14 +4,10 @@ namespace App\Notifications;
 
 use App\Models\MaltisLessonRecord;
 use App\Notifications\Channels\SmsChannel;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class MaltisLessonApproved extends Notification implements ShouldQueue
+class MaltisLessonApproved extends QueuedNotification
 {
-    use Queueable;
 
     private string $recordId;
     private string $studentId;
@@ -53,6 +49,19 @@ class MaltisLessonApproved extends Notification implements ShouldQueue
     public function toSms($notifiable): string
     {
         return "Your MaLTIS lessons for ({$this->lessonType}) have been entered.";
+    }
+
+    public function smsTemplateData(): array
+    {
+        return [
+            'STUDENT_NAME' => $this->studentName,
+            'LESSON_TYPE' => $this->lessonType,
+        ];
+    }
+
+    public function emailTemplateData($notifiable = null): array
+    {
+        return $this->smsTemplateData();
     }
 
     public function toDatabase($notifiable): array

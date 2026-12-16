@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Notifications\FleetDueNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Notification;
 use Throwable;
 
 class FleetDueNotificationService
@@ -32,14 +31,8 @@ class FleetDueNotificationService
         );
 
         try {
-            $databaseNotificationSent = DB::transaction(function () use (
-                $fleet,
-                $recipient,
-                $dueType,
-                $notification,
-                $notificationDate
-            ) {
-                $inserted = DB::table('fleet_due_notification_logs')->insertOrIgnore([
+            $inserted = DB::transaction(function () use ($fleet, $recipient, $dueType, $notificationDate) {
+                return DB::table('fleet_due_notification_logs')->insertOrIgnore([
                     'fleet_id' => $fleet->getKey(),
                     'user_id' => $recipient->getKey(),
                     'due_type' => $dueType,
@@ -47,17 +40,9 @@ class FleetDueNotificationService
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
-
-                if ($inserted === 0) {
-                    return false;
-                }
-
-                Notification::sendNow($recipient, $notification, ['database']);
-
-                return true;
             });
         } catch (Throwable $exception) {
-            Log::error('Fleet due in-app notification failed.', [
+            Log::error('Fleet due notification deduplication could not be recorded.', [
                 'fleet_id' => $fleet->getKey(),
                 'recipient_id' => $recipient->getKey(),
                 'exception' => $exception,
@@ -66,22 +51,27 @@ class FleetDueNotificationService
             return false;
         }
 
-        if (!$databaseNotificationSent) {
+        if ($inserted === 0) {
             return false;
-        }
-
-        if (!$recipient->email) {
-            return true;
         }
 
         try {
-            Notification::sendNow($recipient, $notification, ['mail']);
+            $recipient->notify($notification);
         } catch (Throwable $exception) {
-            Log::error('Fleet due email notification failed.', [
+            DB::table('fleet_due_notification_logs')
+                ->where('fleet_id', $fleet->getKey())
+                ->where('user_id', $recipient->getKey())
+                ->where('due_type', $dueType)
+                ->where('notification_date', $notificationDate)
+                ->delete();
+
+            Log::error('Fleet due notification could not be queued.', [
                 'fleet_id' => $fleet->getKey(),
                 'recipient_id' => $recipient->getKey(),
                 'exception' => $exception,
             ]);
+
+            return false;
         }
 
         return true;

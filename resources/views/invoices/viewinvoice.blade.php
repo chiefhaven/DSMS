@@ -61,9 +61,6 @@
 <div class="bg-body-light">
     <div class="content content-full py-4">
         <div>
-            <a class="small text-muted text-decoration-none" href="{{ route('invoices.index') }}">
-                <i class="fa fa-arrow-left me-1" aria-hidden="true"></i> Back to invoices
-            </a>
             <div class="d-flex align-items-center gap-2 mt-2">
                 <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
                     <h1 class="h3 fw-semibold mb-0">Invoice {{ $invoice->invoice_number }}</h1>
@@ -367,34 +364,63 @@
                 </div>
             </div>
         </div>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                const modal = document.getElementById('paymentProofModal');
-                const image = modal.querySelector('[data-proof-modal-image]');
-                const frame = modal.querySelector('[data-proof-modal-frame]');
+        <div id="payment-proof-modal-vue-app" class="d-none"></div>
+    @endcanany
+</main>
+@include('payments.partials.workflow-modals')
 
-                modal.addEventListener('show.bs.modal', function (event) {
+@canany(['view fee payments', 'view own fee payments', 'review invoices', 'approve invoices', 'review fee payments', 'approve fee payments'])
+<script>
+    createApp({
+        setup() {
+            const { onMounted, onUnmounted } = Vue;
+            let modal = null;
+            let showHandler;
+            let hiddenHandler;
+
+            onMounted(() => {
+                const element = document.getElementById('paymentProofModal');
+                if (!element) {
+                    throw new Error('Invoice proof modal was not found.');
+                }
+                modal = element;
+                const image = element.querySelector('[data-proof-modal-image]');
+                const frame = element.querySelector('[data-proof-modal-frame]');
+
+                showHandler = (event) => {
                     const trigger = event.relatedTarget;
                     if (!trigger) return;
 
                     const proofUrl = trigger.getAttribute('data-proof-url');
                     const isImage = trigger.getAttribute('data-proof-image') === 'true';
-                    modal.querySelector('[data-proof-modal-title]').textContent =
+                    element.querySelector('[data-proof-modal-title]').textContent =
                         trigger.getAttribute('data-proof-title') || 'Payment proof';
 
                     image.classList.toggle('d-none', !isImage);
                     frame.classList.toggle('d-none', isImage);
                     image.src = isImage ? proofUrl : '';
                     frame.src = isImage ? '' : proofUrl;
-                });
+                };
 
-                modal.addEventListener('hidden.bs.modal', function () {
+                hiddenHandler = () => {
                     image.src = '';
                     frame.src = '';
-                });
+                };
+
+                element.addEventListener('show.bs.modal', showHandler);
+                element.addEventListener('hidden.bs.modal', hiddenHandler);
             });
-        </script>
-    @endcanany
-</main>
-@include('payments.partials.workflow-modals')
+
+            onUnmounted(() => {
+                if (modal && showHandler) {
+                    modal.removeEventListener('show.bs.modal', showHandler);
+                    modal.removeEventListener('hidden.bs.modal', hiddenHandler);
+                }
+            });
+
+            return () => null;
+        }
+    }).mount('#payment-proof-modal-vue-app');
+</script>
+@endcanany
 @endsection
