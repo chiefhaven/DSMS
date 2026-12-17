@@ -12,7 +12,7 @@
         "puppeteer": "^25.10.0",
         "sass": "^1.56.1",
         "trix": "^2.0.10",
-        "vite": "^8.0.16",
+        "vite": "^8.4.4",
         "vue-loader": "^17.0.1"
     },
     "dependencies": {
